@@ -304,6 +304,7 @@ export class CombatSystem {
         ko.x = d.x
         ko.y = d.y
         ko.sound = 'ko'
+        ko.impact = atk.impact
       }
     }
   }

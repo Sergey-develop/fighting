@@ -197,7 +197,7 @@ function announce(s: HudSnapshot): void {
       text = 'FIGHT!'
       break
     case 'KO':
-      text = 'K.O.'
+      if (!s.fatality) text = 'K.O.'
       break
     case 'TIME_OVER':
       text = 'TIME'

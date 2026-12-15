@@ -19,6 +19,7 @@ import { AnyDeviceInputSource, DeviceInputSource, SoloInputSource, type InputSou
 import { FighterFx } from './render/fighter-fx'
 import { Renderer } from './render/renderer'
 import { Match, type MatchPhase } from './rounds/match'
+import { Fatality } from './rounds/fatality'
 import { VfxSystem } from './vfx/vfx'
 
 export type GameMode = 'versus' | 'ai' | 'online'
@@ -73,6 +74,7 @@ export class FightSession {
   private readonly fx: [FighterFx, FighterFx] = [new FighterFx(), new FighterFx()]
   /** 0..1 stage darkening while a special charges */
   private superDim = 0
+  private fatality: Fatality | null = null
   private readonly renderer: Renderer
   private readonly loop: FixedLoop
   private readonly sources: [InputSource, InputSource]
@@ -308,7 +310,9 @@ export class FightSession {
     const charging =
       (fa.state === 'SPECIAL' && fa.attackPhase !== 'recovery') || (fb.state === 'SPECIAL' && fb.attackPhase !== 'recovery')
     this.superDim += ((charging ? 1 : 0) - this.superDim) * 0.2
+    this.fatality?.advance()
     this.handleEvents()
+    if (this.fatality?.call) audioManager.call(this.fatality.call)
     this.handlePhase()
     this.loop.timeScale = this.match.timeScale
     if (this.lockstep) {
@@ -355,23 +359,27 @@ export class FightSession {
           break
         case 'hit':
           audioManager.play(e.sound)
-            this.fx[e.slot].onHit(attacker, e, this.vfx)
+          this.fx[e.slot].onHit(attacker, e, this.vfx)
           break
         case 'guardBreak':
           audioManager.play('guard-break')
           audioManager.play(e.sound)
-            this.fx[e.slot].onHit(attacker, e, this.vfx)
+          this.fx[e.slot].onHit(attacker, e, this.vfx)
           s.fighters[e.slot].guardBreakSerial++
           break
         case 'block':
           audioManager.play('block')
           this.vfx.block(e.x, e.y)
           break
-        case 'ko':
-          audioManager.play('ko')
-          if (attacker.def.id === 'boss') audioManager.call('boss-rain')
+        case 'ko': {
+          this.fatality = Fatality.fromKO(e, this.match.decisiveKO)
+          if (!this.fatality) {
+            audioManager.play('ko')
+            if (attacker.def.id === 'boss') audioManager.call('boss-rain')
+          }
           this.vfx.ko()
           break
+        }
         case 'energyDenied':
           s.fighters[e.slot].energyDeniedSerial++
           break
@@ -388,6 +396,7 @@ export class FightSession {
       this.lastPhaseSerial = m.phaseSerial
       const phase: MatchPhase = m.phase
       if (phase === 'READY') {
+        this.fatality = null
         this.vfx.clear()
         this.fx[0].reset()
         this.fx[1].reset()
@@ -423,12 +432,13 @@ export class FightSession {
   // --------------------------------------------------------------- render
 
   private render(alpha: number): void {
-    this.renderer.render(this.fighters, this.vfx, alpha, this.fx, this.superDim)
+    this.renderer.render(this.fighters, this.vfx, alpha, this.fx, this.superDim, this.fatality)
     const s = this.hud.snapshot
     const m = this.match
     s.timer = m.secondsLeft
     s.round = m.round
     s.phase = m.phase
+    s.fatality = this.fatality !== null
     s.phaseSerial = m.phaseSerial
     s.roundResult = m.roundResult
     s.matchWinner = m.matchWinner

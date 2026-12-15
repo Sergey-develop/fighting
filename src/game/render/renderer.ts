@@ -1,5 +1,7 @@
 import { fighterAssetUrl, type SpriteAtlas } from '../assets/atlas'
 import { drawCharge, drawCutIn, drawImpact } from './super-art'
+import { BREAK_TICK, END_TICK, type Fatality } from '../rounds/fatality'
+import { drawFinalBurst, drawFinalTitle, drawTiles } from './fatality'
 import { attackRect } from '../combat/flight'
 import { drawFlight } from './skill-flight'
 import { COMBAT_CONFIG } from '../core/config'
@@ -101,12 +103,20 @@ export class Renderer {
     alpha: number,
     fx: readonly [FighterFx, FighterFx],
     dim: number,
+    finale: Fatality | null = null,
   ): void {
     const ctx = this.ctx
     if (!this.background) this.background = this.buildBackground()
 
     ctx.save()
     const [a, b] = fighters
+    const hero = finale?.winner === 1 ? b : a
+    const target = hero === a ? b : a
+    const broken = finale && finale.age >= BREAK_TICK
+    if (finale) {
+      const shade = Math.min(1, (finale.age + 1) / 8, (END_TICK - finale.age) / 12)
+      dim = Math.max(dim, shade * 1.55)
+    }
     for (const f of fighters) {
       if (!this.faces.has(f.def.id)) {
         const face = new Image()
@@ -139,7 +149,7 @@ export class Renderer {
     // Keep airborne fighters and the HUD in front of the cut-in.
     const lead = fx[1].specialAge && (!fx[0].specialAge || fx[1].specialAge < fx[0].specialAge) ? b : a
     const face = this.faces.get(lead.def.id)
-    const panel = face && !this.reducedMotion && fx[lead.slot].specialAge > 0
+    const panel = !finale && face && !this.reducedMotion && fx[lead.slot].specialAge > 0
     const overhead = a.y > 48 || b.y > 48
     if (panel && overhead) {
       ctx.save()
@@ -147,15 +157,32 @@ export class Renderer {
       drawCutIn(ctx, lead, fx[lead.slot].specialAge, face)
       ctx.restore()
     }
-    for (const f of fighters) this.drawShadow(f, alpha)
+    for (const f of fighters) if (!broken || f !== target) this.drawShadow(f, alpha)
     for (const f of fighters) {
       const e = f.attack?.animation.effect
       if (e?.flight) drawCharge(ctx, f, fx[f.slot].time, this.glowSprite(e.color))
     }
-    for (const f of fighters) this.drawGhosts(f, fx[f.slot])
+    for (const f of fighters) if (!broken || f !== target) this.drawGhosts(f, fx[f.slot])
     // attacker on top
     const aFirst = isAttackState(b.state) && !isAttackState(a.state)
-    if (aFirst) {
+    if (broken) {
+      if (!this.reducedMotion && finale.age < BREAK_TICK + 28) {
+        const atlas = this.atlases[target.slot]
+        const sel = selectSprite(target, this.sel[target.slot])
+        const pose = atlas.rows[sel.row - 1]?.[sel.frame]
+        if (pose) {
+          const motion = fx[target.slot]
+          const scale = target.def.spriteScale
+          ctx.save()
+          ctx.translate(this.screenX(target, alpha) + motion.ox, this.screenY(target, alpha) + motion.oy)
+          ctx.rotate(motion.rot * target.facing)
+          ctx.scale(target.facing * scale * motion.sx, scale * motion.sy)
+          drawTiles(ctx, atlas.image, pose, finale.age, hero.def.special.vfxColor ?? '#ffcd31')
+          ctx.restore()
+        }
+      }
+      this.drawFighter(hero, alpha, fx[hero.slot])
+    } else if (aFirst) {
       this.drawFighter(a, alpha, fx[0])
       this.drawFighter(b, alpha, fx[1])
     } else {
@@ -168,6 +195,7 @@ export class Renderer {
       const hit = fx[f.slot].impact
       if (hit) drawImpact(ctx, f, hit, this.glowSprite(hit.color))
     }
+    if (finale) drawFinalBurst(ctx, finale, hero, target, this.reducedMotion)
     if (this.options.showHitboxes) for (const f of fighters) this.drawBoxes(f)
     ctx.restore()
 
@@ -178,6 +206,7 @@ export class Renderer {
       ctx.globalAlpha = 1
     }
     if (panel && !overhead) drawCutIn(ctx, lead, fx[lead.slot].specialAge, face)
+    if (finale) drawFinalTitle(ctx, finale, hero, this.reducedMotion)
   }
 
   private screenX(f: Fighter, alpha: number): number {

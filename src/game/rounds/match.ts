@@ -48,6 +48,13 @@ export class Match {
     return this.phase === 'MATCH_END'
   }
 
+  /** Available immediately after scoring, before the match-end banner. */
+  get decisiveKO(): PlayerSlot | null {
+    const winner = this.roundResult
+    if (this.phase !== 'KO' || winner === null || winner === 'draw') return null
+    return this.wins[winner] >= this.options.roundsToWin ? winner : null
+  }
+
   startMatch(): void {
     this.wins[0] = 0
     this.wins[1] = 0

@@ -15,6 +15,10 @@
 Чтобы посмотреть приёмы без матча, откройте игру с параметром `?skills` в конце адреса.
 Выберите портрет, нажмите U или K. На нижней панели можно замедлить повтор или перемотать его по кадрам.
 
+Фаталити запускается автоматически, когда спецприём приносит победу в матче нокаутом.
+Дополнительные кнопки нажимать не нужно. Посмотреть добивание любого бойца можно в галерее
+по кнопке «Фаталити» или по ссылке с параметрами `?skills&fatality`.
+
 ```bash
 npm install
 npm run dev        # http://localhost:5173
@@ -89,12 +93,28 @@ python tools/slice_sprites.py <id> "<папка>/<лист>.png" --preview   # �
 
 ## Звук и музыка
 
-В `audio/gef/` лежат игровые копии звуков из GEF_Fighting_Sound. Для каждого бойца
+В `audio/gef/` лежат игровые копии звуков из GEF_Fighting_Sound и короткие миксы для U. Для каждого бойца
 используются файлы `<id>-select` (подтверждение выбора), `<id>-light` (J), `<id>-kick` (L),
 `<id>-heavy` (K) и `<id>-special` (U). Если у удара ногой нет второго варианта, он использует
 звук J. «Ивентщик» в архиве соответствует Продюсеру. В некоторых репликах есть мат.
 Громкость реплик регулируется вместе с эффектами. При сильных атаках музыка приглушается.
 В галерее `?skills` нажмите K или U, чтобы запустить повтор со звуком.
+
+Для U использованы короткие фрагменты с Myinstants, подогнанные под момент выстрела.
+«Finish Him» и «Fatality» взяты из папки MK исходного архива.
+
+| Боец | Источники звуков спецприёма |
+|---|---|
+| Разработчик | [Заряд](https://www.myinstants.com/ru/instant/electricity-charge-sound-effect-68552/), [лазер](https://www.myinstants.com/ru/instant/laser-pew-pew-67772/) |
+| Босс | [Разгон](https://www.myinstants.com/ru/instant/transition-whoosh-87155/), [разряд](https://www.myinstants.com/ru/instant/electricity-11999/), [низкий свист](https://www.myinstants.com/ru/instant/whoosh-dark-69107/) |
+| Техдир | [Лазер](https://www.myinstants.com/ru/instant/laser-3-transition-89130/), [искры](https://www.myinstants.com/ru/instant/electric-shock-93260/) |
+| Продюсер | [Касса](https://www.myinstants.com/ru/instant/cash-register/), [свист](https://www.myinstants.com/ru/instant/fast-whoosh-8374/) |
+| Клиент | [Разрыв бумаги](https://www.myinstants.com/ru/instant/tear-paper-35853/), [свист](https://www.myinstants.com/ru/instant/fast-whoosh-8374/) |
+| Креатор | [Свист](https://www.myinstants.com/ru/instant/fast-whoosh-8374/), [звон](https://www.myinstants.com/ru/instant/fairy-sparkle-1581/) |
+| Хелпер | [Рация](https://www.myinstants.com/ru/instant/radio-beep-99900/), [низкий свист](https://www.myinstants.com/ru/instant/whoosh-dark-69107/) |
+| Кейтеринг | [Вспышка огня](https://www.myinstants.com/ru/instant/fire-whoosh-11372/), [хлопок](https://www.myinstants.com/ru/instant/pop-sfx-75405/) |
+| Ведущий | [Смех](https://www.myinstants.com/ru/instant/chipmunk-laugh-62540/), [вспышка огня](https://www.myinstants.com/ru/instant/fire-whoosh-11372/) |
+| Режиссёр | [Низкий свист](https://www.myinstants.com/ru/instant/whoosh-dark-69107/), [гудок](https://www.myinstants.com/ru/instant/dj-airhorn/) |
 
 Файлы кладутся в папку `audio/` в корне проекта (форматы: ogg, mp3, wav, m4a, webm) и подхватываются
 автоматически после перезапуска `npm run dev` / пересборки.

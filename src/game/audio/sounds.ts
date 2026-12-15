@@ -29,7 +29,7 @@ export function arenaMusic(location: string): 'fight' | 'arcade' {
 }
 
 const ROUNDS = ['round-1', 'round-2', 'round-3', 'round-4'] as const
-export const CALLS = ['countdown', ...ROUNDS, 'win', 'lose', 'perfect', 'boss-rain'] as const
+export const CALLS = ['countdown', ...ROUNDS, 'win', 'lose', 'perfect', 'boss-rain', 'finish-him', 'fatality'] as const
 export type Call = typeof CALLS[number]
 
 export function roundCall(round: number): Call {

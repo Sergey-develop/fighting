@@ -198,7 +198,13 @@ export class AudioManager {
 
   play(id: SoundId): void { this.playClip(SOUND_URLS[id] ?? null, id) }
 
-  call(id: Call): void { this.playClip(findFile(id)) }
+  call(id: Call): void {
+    const url = findFile(id)
+    if (url && (id === 'finish-him' || id === 'fatality')) {
+      this.stopVoice()
+      this.playVoice(url, 4)
+    } else this.playClip(url)
+  }
 
   selectFighter(id: string): void {
     this.playClip(findFile(id + '-select') ?? SOUND_URLS['ui-confirm'] ?? null, 'ui-confirm')
@@ -237,11 +243,21 @@ export class AudioManager {
     if (this.voice && (this.voice.rank > rank || (rank < 3 && this.voice.url === url))) {
       return this.play(sound === 'whiff-heavy' ? 'whiff-light' : sound)
     }
+    this.playVoice(url, rank, sound)
+  }
+
+  private playVoice(url: string, rank: number, fallback?: SoundId): void {
+    const ctx = this.ctx
+    const out = this.sfxGain
+    if (!ctx || !out || !this.volumes.sfx) return
     const token = ++this.voiceSerial
     const now = ctx.currentTime
     void this.load(url).then(buffer => {
       if (token !== this.voiceSerial || ctx.currentTime - now > .6) return
-      if (!buffer) return this.play(sound)
+      if (!buffer) {
+        if (fallback) this.play(fallback)
+        return
+      }
       this.stopVoice()
       const source = ctx.createBufferSource()
       const gain = ctx.createGain()

@@ -4,7 +4,8 @@ import { loadAtlas, fighterAssetUrl } from '@/game/assets/atlas'
 import { audioManager } from '@/game/audio/audio-manager'
 import { CombatSystem } from '@/game/combat/combat-system'
 import { Fighter } from '@/game/combat/fighter'
-import { TICK_MS } from '@/game/core/config'
+import { COMBAT_CONFIG, TICK_MS } from '@/game/core/config'
+import { END_TICK, Fatality } from '@/game/rounds/fatality'
 import { EventQueue } from '@/game/core/events'
 import { getFighter } from '@/game/fighters/registry'
 import { ROSTER } from '@/game/fighters/roster'
@@ -18,9 +19,15 @@ const roster = ROSTER.flatMap(r => r.kind === 'fighter' ? [r.fighter] : [])
 const selected = ref(0)
 const hero = computed(() => roster[selected.value]!)
 const special = ref(true)
+const finale = ref(new URLSearchParams(location.search).has('fatality'))
+function toggleFinale() {
+  finale.value = !finale.value
+  special.value = true
+  speed.value = finale.value ? 1 : .5
+}
 const move = computed(() => special.value ? hero.value.special : hero.value.attacks.heavy)
 const canvas = ref<HTMLCanvasElement>()
-const speed = ref(.5)
+const speed = ref(finale.value ? 1 : .5)
 const paused = ref(false)
 const failed = ref(false)
 const frame = ref(0)
@@ -33,7 +40,7 @@ function onVisibilityChange() {
 
 // Use the very same combat ticks, fighter effects and renderer as a match.
 // Replaying a move never alters game settings, energy or match statistics.
-watch([hero, move, canvas], async ([def, attack, surface], _, cleanup) => {
+watch([hero, move, canvas, finale], async ([def, attack, surface, showFinale], _, cleanup) => {
   if (!surface) return
   let disposed = false
   let raf = 0
@@ -61,12 +68,16 @@ watch([hero, move, canvas], async ([def, attack, surface], _, cleanup) => {
     combat.controlEnabled = true
     const reach = attack.hitbox.x + attack.hitbox.width / 2
     let dim = 0
+    let finisher: Fatality | null = null
     function reset() {
+      finisher = null
+      combat.controlEnabled = true
       a.resetForRound(890 - reach / 2, 1)
       b.resetForRound(890 + reach / 2, -1)
       a.setState('IDLE')
       b.setState('IDLE')
       a.energy = 100
+      if (showFinale) b.hp = 1
       fx[0].reset()
       fx[1].reset()
       vfx.clear()
@@ -77,6 +88,7 @@ watch([hero, move, canvas], async ([def, attack, surface], _, cleanup) => {
       events.clear()
       inputs[0].pressed = frame.value === 10 ? ACTION_BIT[special.value ? 'special' : 'heavy'] : 0
       combat.step(inputs, frame.value++)
+      finisher?.advance()
       vfx.update()
       fx[0].update(a, vfx)
       fx[1].update(b, vfx)
@@ -85,10 +97,17 @@ watch([hero, move, canvas], async ([def, attack, surface], _, cleanup) => {
       for (let i = 0; i < events.length; i++) {
         const e = events.at(i)
         if (e.type === 'hit') fx[0].onHit(a, e, vfx)
+        if (e.type === 'ko') {
+          finisher = Fatality.fromKO(e, 0)
+          combat.controlEnabled = false
+          vfx.ko()
+        }
         if (sound && e.type === 'attack') audioManager.playAttack(def.id, e.sound)
         if (sound && e.type === 'hit') audioManager.play(e.sound)
       }
+      if (sound && finisher?.call) audioManager.call(finisher.call)
     }
+    const interval = () => finisher && finisher.age < END_TICK ? TICK_MS / COMBAT_CONFIG.rounds.koTimeScale : TICK_MS
     reset()
     let last = performance.now()
     let elapsed = 0
@@ -96,17 +115,17 @@ watch([hero, move, canvas], async ([def, attack, surface], _, cleanup) => {
       paused.value = true
       if (target < frame.value) reset()
       while (frame.value < target) step(false)
-      render.render(fighters, vfx, 1, fx, dim)
+      render.render(fighters, vfx, 1, fx, dim, finisher)
     }
     function draw(now: number) {
       if (!paused.value) {
         elapsed += Math.min(100, now - last) * speed.value
-        while (elapsed >= TICK_MS) {
+        while (elapsed >= interval()) {
+          elapsed -= interval()
           if (frame.value >= end) reset()
           step(!document.hidden)
-          elapsed -= TICK_MS
         }
-        render.render(fighters, vfx, 1, fx, dim)
+        render.render(fighters, vfx, 1, fx, dim, finisher)
       }
       last = now
       raf = requestAnimationFrame(draw)
@@ -122,6 +141,7 @@ function onKey(e: KeyboardEvent) {
   if (e.code === 'KeyK' || e.code === 'KeyU') {
     audioManager.stopVoice()
     special.value = e.code === 'KeyU'
+    if (!special.value) finale.value = false
     seek?.(0)
     paused.value = false
   }
@@ -146,11 +166,12 @@ onBeforeUnmount(() => {
           <img :src="fighterAssetUrl(f.assetDir, 'face-' + f.portraits.select + '.webp')" alt="" />
         </button>
       </div>
-      <button class="toggle" @click="special = !special">{{ special ? 'Удар · K' : 'Спец · U' }}</button>
+      <button class="toggle" @click="finale = false; special = !special">{{ special ? 'Удар · K' : 'Спец · U' }}</button>
     </header>
     <p v-if="failed">Не удалось загрузить бойца</p>
     <footer>
       <strong>{{ hero.name }} <span> / </span> {{ move.name }}</strong>
+      <button :aria-pressed="finale" @click="toggleFinale">Фаталити</button>
       <input type="range" min="0" :max="end" :value="frame" aria-label="Кадр"
         @input="seek?.(($event.target as HTMLInputElement).valueAsNumber)" />
       <button @click="speed = speed === 1 ? .5 : speed === .5 ? .25 : 1">{{ speed }}×</button>
