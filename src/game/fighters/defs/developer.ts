@@ -97,7 +97,7 @@ const developer: FighterDefinition = {
       screenShake: 3,
       impact: 'light',
       sound: 'whiff-kick',
-      hitSound: 'hit-light',
+      hitSound: 'hit-kick',
       animation: { row: 4, startup: [1, 2], active: [3], recovery: [3, 0] },
     },
     heavy: {
@@ -167,7 +167,7 @@ const developer: FighterDefinition = {
       screenShake: 3,
       impact: 'light',
       sound: 'whiff-kick',
-      hitSound: 'hit-light',
+      hitSound: 'hit-kick',
       animation: { row: 4, startup: [2], active: [3], recovery: [3] },
     },
     airHeavy: {

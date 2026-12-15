@@ -39,6 +39,7 @@ const SOUND_FILE_ALIASES: Partial<Record<SoundId, readonly string[]>> = {
   'whiff-heavy': ['hadouken'],
   // any blow that lands (blocked hits keep their own sound)
   'hit-light': ['punch'],
+  'hit-kick': ['hit-light', 'punch'],
   'hit-heavy': ['punch'],
   'hit-special': ['punch'],
 }
@@ -105,6 +106,7 @@ const BLIPS: Readonly<Record<SoundId, Blip>> = {
   'whiff-heavy': { type: 'noise', freq: 900, endFreq: 300, duration: 0.16, gain: 0.18 },
   'special-charge': { type: 'sawtooth', freq: 180, endFreq: 900, duration: 0.35, gain: 0.12 },
   'hit-light': { type: 'noise', freq: 1400, endFreq: 400, duration: 0.08, gain: 0.35 },
+  'hit-kick': { type: 'noise', freq: 1100, endFreq: 210, duration: 0.13, gain: 0.4 },
   'hit-heavy': { type: 'noise', freq: 700, endFreq: 120, duration: 0.18, gain: 0.45 },
   'hit-special': { type: 'noise', freq: 1200, endFreq: 80, duration: 0.35, gain: 0.5 },
   block: { type: 'square', freq: 1300, endFreq: 900, duration: 0.06, gain: 0.15 },

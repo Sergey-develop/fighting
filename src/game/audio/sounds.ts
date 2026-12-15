@@ -10,6 +10,7 @@ export const SOUND_IDS = [
   'whiff-kick',
   'special-charge',
   'hit-light',
+  'hit-kick',
   'hit-heavy',
   'hit-special',
   'block',

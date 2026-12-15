@@ -76,7 +76,7 @@ export function castMember(c: CastMember): FighterDefinition {
       screenShake: heavy ? 8 : light ? 0 : 3,
       impact: heavy ? 'heavy' : 'light',
       sound: heavy ? 'whiff-heavy' : light ? 'whiff-light' : 'whiff-kick',
-      hitSound: heavy ? 'hit-heavy' : 'hit-light',
+      hitSound: heavy ? 'hit-heavy' : light ? 'hit-light' : 'hit-kick',
       animation: heavy ? c.heavy.animation : light ? jab : kick,
     }
   }

@@ -10,8 +10,9 @@ for (const f of FIGHTERS) {
     expect(existsSync('audio/gef/' + f.id + '-select.mp3')).toBe(true)
     const attacks = [...Object.values(f.attacks), f.special]
     for (const atk of attacks) {
-      const expected = atk.kind === 'kick' && !existsSync('audio/gef/' + f.id + '-kick.mp3') ? 'light' : atk.kind
-      expect(fighterClip(f.id, atk.sound)).toContain(f.id + '-' + expected + '.mp3')
+      expect(fighterClip(f.id, atk.sound)).toContain(f.id + '-' + atk.kind + '.mp3')
+      expect(atk.hitSound).toBe('hit-' + atk.kind)
+      expect(existsSync('audio/gef/' + atk.hitSound + '.mp3')).toBe(true)
       expect(fighterClip(f.id, atk.hitSound)).toBeNull()
     }
   })
