@@ -22,6 +22,8 @@ for (const def of FIGHTERS) {
     sim.controlEnabled = true
     const input = [createInputFrame(), createInputFrame()] as const
     const fx = new FighterFx()
+    const victim = new FighterFx()
+    let stars = 0
     const vfx = new VfxSystem()
     let hit = -1
     let x = 0
@@ -31,6 +33,8 @@ for (const def of FIGHTERS) {
       sim.step(input, t)
       vfx.update()
       fx.update(caster, vfx)
+      victim.update(target, vfx)
+      if (victim.dizzyAge > 0) stars++
       for (let i = 0; i < events.length; i++) {
         const e = events.at(i)
         if (e.type !== 'hit') continue
@@ -49,6 +53,8 @@ for (const def of FIGHTERS) {
       }
     }
     expect(hit).toBeGreaterThan(atk.startupFrames)
+    expect(stars).toBeGreaterThan(20)
+    expect(victim.dizzyAge).toBe(0)
     expect(fx.specialAge).toBe(0)
     expect(fx.boltAlpha).toBe(0)
     fx.reset()
@@ -56,3 +62,23 @@ for (const def of FIGHTERS) {
     expect(fx.impact).toBeNull()
   })
 }
+
+it('keeps mirrored lightning attached to both ends as the arcs change during hitstop', () => {
+  const f = new Fighter(getFighter('developer'), 1)
+  const fx = new FighterFx()
+  const vfx = new VfxSystem()
+  f.resetForRound(1500, -1)
+  f.setState('SPECIAL')
+  f.attack = f.def.special
+  f.stateFrame = f.attack.startupFrames + 5
+  f.hitstop = 10
+  fx.update(f, vfx)
+  const first = fx.bolts.slice()
+  fx.update(f, vfx)
+  expect(fx.bolts[0]).toBe(first[0])
+  expect(fx.bolts[1]).toBe(first[1])
+  expect(fx.bolts.at(-2)).toBeLessThan(first[0]!)
+  expect(fx.bolts.at(-1)).toBe(first[1])
+  expect(fx.bolts).not.toEqual(first)
+  expect(f.hitstop).toBe(10)
+})

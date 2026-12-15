@@ -11,7 +11,8 @@ import { createSpriteSelection, selectSprite, type SpriteSelection } from '../co
 import type { AnimationEffect, FighterDefinition } from '../fighters/types'
 import { isAttackState, type Fighter } from '../combat/fighter'
 import type { VfxSystem } from '../vfx/vfx'
-import { BOLT_COUNT, BOLT_POINTS, GHOST_MAX_LIFE, type FighterFx } from './fighter-fx'
+import { GHOST_MAX_LIFE, type FighterFx } from './fighter-fx'
+import { drawStars, drawBolts, drawSwing, drawShock } from './motion-effects'
 
 const ARENA = COMBAT_CONFIG.arena
 
@@ -187,7 +188,19 @@ export class Renderer {
       this.drawFighter(b, alpha, fx[1])
       this.drawFighter(a, alpha, fx[0])
     }
-    for (const f of fx) this.drawBolts(f)
+    if (!this.reducedMotion) {
+      for (const motion of fx) {
+        if (motion.boltAlpha > .01) drawBolts(ctx, motion, motion.time + alpha, glowSprite(motion.boltColor))
+        const hit = motion.impact
+        if (hit?.style !== 'lightning') continue
+        const victim = motion === fx[0] ? b : a
+        if (victim.state !== 'HIT' && victim.state !== 'KO') continue
+        ctx.save()
+        ctx.translate(this.screenX(victim, alpha), this.screenY(victim, alpha))
+        drawShock(ctx, hit.age + alpha, hit.color, victim.def.id === 'boss' ? 506 : 390)
+        ctx.restore()
+      }
+    }
     this.drawParticles(vfx)
     for (const f of fighters) {
       const hit = fx[f.slot].impact
@@ -232,6 +245,24 @@ export class Renderer {
     const x = this.screenX(f, alpha) + fx.ox
     const y = this.screenY(f, alpha) + fx.oy
     const scale = f.def.spriteScale
+    const dizzy = !this.reducedMotion && fx.dizzyAge > 0 && f.state === 'HIT'
+    if (dizzy) {
+      // Row 10 already has painted stars. Use the clean reaction under the live orbit.
+      const hit = f.def.animations.hit
+      sel.row = hit.row
+      sel.frame = hit.frames[Math.min(hit.frames.length - 1, Math.floor(f.stateFrame / hit.ticksPerFrame))] ?? 0
+    }
+    const pose = atlas.rows[sel.row - 1]?.[sel.frame]
+    const crown = dizzy && pose ? pose.ay * scale * fx.sy : 0
+    const strength = Math.min(1, (fx.dizzyAge + alpha) / 5, (f.stunFrames + f.hitstop) / 6)
+    const cx = x + Math.sin(fx.rot * f.facing) * crown
+    const cy = y - Math.cos(fx.rot) * crown - 18
+    if (crown) {
+      this.ctx.save()
+      this.ctx.translate(cx, cy)
+      drawStars(this.ctx, fx.dizzyAge + alpha, strength, false)
+      this.ctx.restore()
+    }
     if (fx.aura > 0.02) this.drawAura(x, y, fx)
     if (sel.overlayRow >= 0) {
       this.drawFrame(atlas, f, sel.overlayRow, sel.overlayFrame, x + f.facing * sel.overlayOffsetX, ARENA.floorY - sel.overlayOffsetY, scale, false, f.facing, 1, 1, 0, sel, true)
@@ -239,7 +270,19 @@ export class Renderer {
     const launch = sel.effect?.flight
     // Keep launch coordinates stable while the arm is extended.
     this.drawFrame(atlas, f, sel.row, sel.frame, x, y, scale, f.flashFrames > 0 && f.flashFrames % 4 < 2,
-      f.facing, launch ? 1 : fx.sx, launch ? 1 : fx.sy, launch ? 0 : fx.rot, sel, false, fx.time)
+      f.facing, launch ? 1 : fx.sx, launch ? 1 : fx.sy, launch ? 0 : fx.rot, sel, false, fx.time + alpha)
+    if (crown) {
+      this.ctx.save()
+      this.ctx.translate(cx, cy)
+      drawStars(this.ctx, fx.dizzyAge + alpha, strength, true)
+      this.ctx.restore()
+    }
+    if (!this.reducedMotion && fx.swingAge) {
+      this.ctx.save()
+      this.ctx.translate(x, y)
+      drawSwing(this.ctx, f, fx.swingAge + alpha)
+      this.ctx.restore()
+    }
   }
 
   /** Fading afterimages of recent poses. */
@@ -305,7 +348,7 @@ export class Renderer {
     if (effect?.flight && fxSel && f.attack) {
       const cut = Math.min(fr.w, Math.round(ax + effect.splitX))
       ctx.drawImage(atlas.image, fr.x, fr.y, cut, fr.h, -ax, -ay, cut, fr.h)
-      drawFlight(ctx, atlas.image, fr, f, f.attack, effect, cut, time, fxSel.effectFade, glowSprite(effect.color), this.art[f.slot].icons.get(effect.style))
+      drawFlight(ctx, atlas.image, fr, f, f.attack, effect, cut, time, fxSel.effectFade, glowSprite(effect.color), this.art[f.slot].icons.get(effect.style), this.reducedMotion)
     } else if (effect && fxSel) {
       this.drawEffectFrame(atlas, fr, ax, ay, effect, fxSel.effectT, fxSel.effectFade)
     } else {
@@ -375,39 +418,6 @@ export class Renderer {
     ctx.globalCompositeOperation = 'lighter'
     ctx.globalAlpha = baseAlpha * (effect.style === 'portal' ? 0.18 + 0.14 * Math.sin(t * 0.6) : glow)
     ctx.drawImage(img, fr.x, fr.y, fr.w, fr.h, -ax, -ay, fr.w, fr.h)
-    ctx.restore()
-  }
-
-  /** Procedural lightning layered over a beam special. */
-  private drawBolts(fx: FighterFx): void {
-    if (fx.boltAlpha <= 0.01) return
-    const ctx = this.ctx
-    const b = fx.bolts
-    ctx.save()
-    ctx.globalCompositeOperation = 'lighter'
-    ctx.lineJoin = 'miter'
-    for (let k = 0; k < BOLT_COUNT; k++) {
-      ctx.beginPath()
-      for (let i = 0; i < BOLT_POINTS; i++) {
-        const o = (k * BOLT_POINTS + i) * 2
-        const px = b[o] ?? 0
-        const py = ARENA.floorY - (b[o + 1] ?? 0)
-        if (i === 0) ctx.moveTo(px, py)
-        else ctx.lineTo(px, py)
-      }
-      const a = fx.boltAlpha * (k === 0 ? 1 : 0.7)
-      ctx.strokeStyle = fx.boltColor
-      ctx.globalAlpha = a * 0.25
-      ctx.lineWidth = 16
-      ctx.stroke()
-      ctx.globalAlpha = a * 0.7
-      ctx.lineWidth = 6
-      ctx.stroke()
-      ctx.strokeStyle = '#ffffff'
-      ctx.globalAlpha = a
-      ctx.lineWidth = 2
-      ctx.stroke()
-    }
     ctx.restore()
   }
 

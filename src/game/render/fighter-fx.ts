@@ -30,10 +30,10 @@ export interface Ghost {
 const TRAIL_SIZE = 6
 const GHOST_LIFE = 10
 
-/** procedural lightning: a few jagged bolts regenerated every other tick */
+/** World-space lightning paths shared by the trunk, branches and pulses. */
 export const BOLT_COUNT = 3
 export const BOLT_POINTS = 16
-const BOLT_AMPLITUDE = [44, 30, 20] as const
+const BOLT_AMPLITUDE = [25, 55, 74] as const
 const PORTAL_COLORS = ['#5ad8ff', '#b46bff', '#3dffa8', '#ffffff'] as const
 const GLYPH_COLORS = ['#ff4fd8', '#3dffa8', '#9fe8ff'] as const
 
@@ -78,6 +78,8 @@ export class FighterFx {
   /** Visual time also advances during hitstop. Pausing the match freezes it. */
   get time(): number { return this.tick }
   specialAge = 0
+  dizzyAge = 0
+  swingAge = 0
   // Keep the contact point even after the attacker has recovered or moved.
   impact: SkillHit | null = null
 
@@ -98,6 +100,7 @@ export class FighterFx {
     this.tick = 0
     this.impact = null
     this.specialAge = 0
+    this.dizzyAge = this.swingAge = 0
     this.sx = this.sy = 1
     this.rot = this.ox = this.oy = 0
     this.aura = 0
@@ -110,16 +113,15 @@ export class FighterFx {
     const b = this.bolts
     for (let k = 0; k < BOLT_COUNT; k++) {
       const amp = BOLT_AMPLITUDE[k] ?? 20
-      let y = y0
       for (let i = 0; i < BOLT_POINTS; i++) {
         const u = i / (BOLT_POINTS - 1)
-        // jagged random walk that stays anchored at the hand and narrows at the tip
-        y += (Math.random() - 0.5) * amp
-        const pull = Math.sin(Math.PI * Math.min(1, u * 1.15))
-        const yy = y0 + (y - y0) * pull
+        // Travelling waves keep each arc continuous across ticks and pinned at both ends.
+        const phase = this.tick * .44 - i * .73 + k * 2.1
+        const noise = Math.sin(i * 3.29 + phase * .93 + k * 5) * .67 + Math.sin(phase * 2.36) * .46
+        const pull = Math.sin(Math.PI * u) * Math.min(1, len / 215)
         const o = (k * BOLT_POINTS + i) * 2
         b[o] = x0 + dir * len * u
-        b[o + 1] = i === 0 ? y0 : yy
+        b[o + 1] = y0 + pull * amp * (Math.cos(phase) + noise)
       }
     }
   }
@@ -189,6 +191,10 @@ export class FighterFx {
   update(f: Fighter, vfx: VfxSystem): void {
     this.tick++
     this.specialAge = f.state === 'SPECIAL' ? this.specialAge + 1 : 0
+    // Include hitstop in the visual clock without extending the actual stun.
+    this.dizzyAge = f.state === 'HIT' && f.stunFrames + f.stateFrame >= 18 ? this.dizzyAge + 1 : 0
+    const start = f.attack?.startupFrames
+    this.swingAge = start && f.stateFrame >= start - 2 ? this.swingAge + 1 : 0
     if (this.impact && ++this.impact.age >= (this.impact.special ? 36 : 24)) this.impact = null
     const t = this.tick
     for (const g of this.ghosts) if (g.life > 0) g.life--
@@ -278,7 +284,7 @@ export class FighterFx {
         break
       }
       case 'HIT':
-        trot = -0.13
+        trot = -.13 + (this.dizzyAge ? Math.sin(this.dizzyAge * .23) * .054 : 0)
         tsx = 0.96
         tsy = 1.03
         // sliding back along the floor kicks up dust
