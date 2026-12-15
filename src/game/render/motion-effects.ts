@@ -10,21 +10,21 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x))
 
 /** One tilted orbit, split into two passes so the crown passes behind the head. */
 export function drawStars(c: Paint, time: number, strength: number, front: boolean) {
-  const turn = time * .165
-  const spread = 100 + 16 * strength
+  const turn = time * .195
+  const spread = 106 + 27 * strength
   c.save()
   c.rotate(.115 * Math.sin(time * .093))
-  for (let i = 0; i < 5; i++) {
-    const angle = turn + TAU * i / 5
+  for (let i = 0; i < 4; i++) {
+    const angle = turn + TAU * i / 4
     const z = Math.sin(angle)
     if ((z >= 0) !== front) continue
     const x = spread * Math.cos(angle)
-    const y = 31 * z + 6 * Math.sin(time * .23 + i * 4)
+    const y = 45 * z + 9 * Math.sin(time * .23 + i * 4)
     const pulse = .9 + .16 * Math.sin(time * .42 + i * 2.4)
     c.save()
     c.globalAlpha *= strength * (.82 + .18 * z)
     c.beginPath()
-    c.ellipse(0, y - 31 * z, spread, 31, 0, angle - .9, angle)
+    c.ellipse(0, y - 45 * z, spread, 45, 0, angle - 1.15, angle)
     c.lineWidth = front ? 6 : 3
     c.strokeStyle = '#ffae16'
     c.stroke()
@@ -33,7 +33,7 @@ export function drawStars(c: Paint, time: number, strength: number, front: boole
     c.stroke()
     c.translate(x, y)
     c.rotate(angle * 1.65 + i)
-    const scale = pulse * (1 + z * .25) * (.44 + .56 * strength)
+    const scale = 1.29 * pulse * (1 + z * .28) * (.44 + .56 * strength)
     c.scale(scale, scale)
     c.beginPath()
     for (let j = 0; j < 10; j++) {
@@ -46,10 +46,10 @@ export function drawStars(c: Paint, time: number, strength: number, front: boole
     c.strokeStyle = '#501937'
     c.lineWidth = 7
     c.stroke()
-    c.fillStyle = '#ffb318'
+    c.fillStyle = i === 0 ? '#ff7b32' : '#ffb318'
     c.fill()
     c.scale(.72, .72)
-    c.fillStyle = '#fff69a'
+    c.fillStyle = i === 0 ? '#ffcf49' : '#fff69a'
     c.fill()
     c.fillStyle = 'white'
     c.fillRect(-6, -7, 7, 7)

@@ -21,20 +21,29 @@ const selected = ref(0)
 const hero = computed(() => roster[selected.value]!)
 const rival = computed(() => getFighter(hero.value.id === 'host' ? 'helper' : 'host'))
 const loading = ref(true)
-const special = ref(true)
-const finale = ref(new URLSearchParams(location.search).has('fatality'))
+const params = new URLSearchParams(location.search)
+const actions = [
+  { kind: 'light', key: 'J', label: 'Джеб' },
+  { kind: 'heavy', key: 'K', label: 'Сильный' },
+  { kind: 'kick', key: 'L', label: 'Нога' },
+  { kind: 'special', key: 'U', label: 'Спец' },
+] as const
+type Action = typeof actions[number]['kind']
+const finale = ref(params.has('fatality'))
+const action = ref<Action>(finale.value ? 'special' : actions.find(a => params.has(a.kind))?.kind ?? 'special')
 function toggleFinale() {
   finale.value = !finale.value
-  special.value = true
+  action.value = 'special'
   speed.value = finale.value ? 1 : .5
 }
-const move = computed(() => special.value ? hero.value.special : hero.value.attacks.heavy)
+const move = computed(() => action.value === 'special' ? hero.value.special : hero.value.attacks[action.value])
+const close = computed(() => action.value === 'light' || action.value === 'kick')
 const canvas = ref<HTMLCanvasElement>()
 const speed = ref(finale.value ? 1 : .5)
 const paused = ref(false)
 const failed = ref(false)
 const frame = ref(0)
-const end = 126
+const end = computed(() => close.value ? 70 : 126)
 let hoverTimer = 0
 function clearHover() { window.clearTimeout(hoverTimer) }
 
@@ -103,7 +112,7 @@ watch([hero, move, canvas, finale], async ([def, attack, surface, showFinale], _
     }
     function step(sound: boolean) {
       events.clear()
-      inputs[0].pressed = frame.value === 10 ? ACTION_BIT[special.value ? 'special' : 'heavy'] : 0
+      inputs[0].pressed = frame.value === 10 ? ACTION_BIT[attack.kind] : 0
       combat.step(inputs, frame.value++)
       finisher?.advance()
       vfx.update()
@@ -141,7 +150,7 @@ watch([hero, move, canvas, finale], async ([def, attack, surface, showFinale], _
         elapsed += Math.min(100, now - last) * speed.value
         while (elapsed >= interval()) {
           elapsed -= interval()
-          if (frame.value >= end) reset()
+          if (frame.value >= end.value) reset()
           step(!document.hidden)
         }
         render.render(fighters, vfx, Math.min(1, elapsed / interval()), fx, dim, finisher)
@@ -155,15 +164,17 @@ watch([hero, move, canvas, finale], async ([def, attack, surface, showFinale], _
     if (!disposed) failed.value = true
   }
 }, { flush: 'post' })
+function playMove(kind: Action) {
+  audioManager.stopVoice()
+  action.value = kind
+  if (kind !== 'special') finale.value = false
+  seek?.(0)
+  paused.value = false
+}
 function onKey(e: KeyboardEvent) {
   if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return
-  if (e.code === 'KeyK' || e.code === 'KeyU') {
-    audioManager.stopVoice()
-    special.value = e.code === 'KeyU'
-    if (!special.value) finale.value = false
-    seek?.(0)
-    paused.value = false
-  }
+  const choice = actions.find(a => e.code === 'Key' + a.key)
+  if (choice) playMove(choice.kind)
 }
 window.addEventListener('keydown', onKey)
 document.addEventListener('visibilitychange', onVisibilityChange)
@@ -177,7 +188,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="screen showcase">
-    <canvas v-show="!loading" ref="canvas" :aria-label="move.name" />
+    <canvas v-show="!loading" ref="canvas" :class="{ close }" :aria-label="move.name" />
     <div v-if="loading" class="stances" :aria-busy="!failed">
       <FighterPreview :fighter-id="hero.id" pose="idle" />
       <FighterPreview :fighter-id="rival.id" pose="idle" flip />
@@ -191,12 +202,16 @@ onBeforeUnmount(() => {
           <img :src="fighterAssetUrl(f.assetDir, 'face-' + f.portraits.select + '.webp')" alt="" />
         </button>
       </div>
-      <button class="toggle" @click="finale = false; special = !special">{{ special ? 'Удар · K' : 'Спец · U' }}</button>
+      <button class="toggle" :aria-pressed="finale" @click="toggleFinale">Фаталити</button>
     </header>
+    <nav aria-label="Приёмы">
+      <button v-for="a in actions" :key="a.key" :aria-pressed="action === a.kind" @click="playMove(a.kind)">
+        {{ a.kind === 'kick' && hero.id === 'boss' ? 'Портфель' : a.label }} · {{ a.key }}
+      </button>
+    </nav>
     <p v-if="failed">Не удалось загрузить бойца</p>
     <footer>
       <strong>{{ hero.name }} <span> / </span> {{ move.name }}</strong>
-      <button :aria-pressed="finale" @click="toggleFinale">Фаталити</button>
       <input type="range" min="0" :max="end" :value="frame" aria-label="Кадр"
         @input="seek?.(($event.target as HTMLInputElement).valueAsNumber)" />
       <button @click="speed = speed === 1 ? .5 : speed === .5 ? .25 : 1">{{ speed }}×</button>
@@ -207,6 +222,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.showcase { overflow: hidden; }
+canvas.close { transform: scale(1.38); transform-origin: 40% 91%; }
+nav { position: absolute; top: 7.3cqw; display: flex; gap: .55cqw; left: 50%; transform: translateX(-50%); }
+nav button { white-space: nowrap; padding: .58cqw .92cqw; font-size: .79cqw; }
 .stances { position: absolute; inset: 39% 9% 11%; display: flex; justify-content: space-between; }
 .stances > div { width: 33%; }
 header, footer {

@@ -13,6 +13,7 @@ import { isAttackState, type Fighter } from '../combat/fighter'
 import type { VfxSystem } from '../vfx/vfx'
 import { GHOST_MAX_LIFE, type FighterFx } from './fighter-fx'
 import { drawStars, drawBolts, drawSwing, drawShock } from './motion-effects'
+import { drawStrike, prepareRig } from './strike-rig'
 
 const ARENA = COMBAT_CONFIG.arena
 
@@ -45,6 +46,8 @@ export class Renderer {
     defs: readonly [FighterDefinition, FighterDefinition],
   ) {
     this.art = [prepareFighterArt(defs[0]), prepareFighterArt(defs[1])]
+    prepareRig(defs[0], atlases[0])
+    prepareRig(defs[1], atlases[1])
     canvas.width = ARENA.width
     canvas.height = ARENA.height
     const ctx = canvas.getContext('2d', { alpha: false })
@@ -245,7 +248,7 @@ export class Renderer {
     const x = this.screenX(f, alpha) + fx.ox
     const y = this.screenY(f, alpha) + fx.oy
     const scale = f.def.spriteScale
-    const dizzy = !this.reducedMotion && fx.dizzyAge > 0 && f.state === 'HIT'
+    const dizzy = fx.dizzyAge > 0 && f.state === 'HIT'
     if (dizzy) {
       // Row 10 already has painted stars. Use the clean reaction under the live orbit.
       const hit = f.def.animations.hit
@@ -253,7 +256,7 @@ export class Renderer {
       sel.frame = hit.frames[Math.min(hit.frames.length - 1, Math.floor(f.stateFrame / hit.ticksPerFrame))] ?? 0
     }
     const pose = atlas.rows[sel.row - 1]?.[sel.frame]
-    const crown = dizzy && pose ? pose.ay * scale * fx.sy : 0
+    const crown = dizzy && pose && !this.reducedMotion ? pose.ay * scale * fx.sy : 0
     const strength = Math.min(1, (fx.dizzyAge + alpha) / 5, (f.stunFrames + f.hitstop) / 6)
     const cx = x + Math.sin(fx.rot * f.facing) * crown
     const cy = y - Math.cos(fx.rot) * crown - 18
@@ -269,15 +272,18 @@ export class Renderer {
     }
     const launch = sel.effect?.flight
     // Keep launch coordinates stable while the arm is extended.
-    this.drawFrame(atlas, f, sel.row, sel.frame, x, y, scale, f.flashFrames > 0 && f.flashFrames % 4 < 2,
-      f.facing, launch ? 1 : fx.sx, launch ? 1 : fx.sy, launch ? 0 : fx.rot, sel, false, fx.time + alpha)
+    const articulated = drawStrike(this.ctx, f, atlas, x, y, alpha)
+    if (!articulated) {
+      this.drawFrame(atlas, f, sel.row, sel.frame, x, y, scale, f.flashFrames > 0 && f.flashFrames % 4 < 2,
+        f.facing, launch ? 1 : fx.sx, launch ? 1 : fx.sy, launch ? 0 : fx.rot, sel, false, fx.time + alpha)
+    }
     if (crown) {
       this.ctx.save()
       this.ctx.translate(cx, cy)
       drawStars(this.ctx, fx.dizzyAge + alpha, strength, true)
       this.ctx.restore()
     }
-    if (!this.reducedMotion && fx.swingAge) {
+    if (!this.reducedMotion && fx.swingAge && !articulated) {
       this.ctx.save()
       this.ctx.translate(x, y)
       drawSwing(this.ctx, f, fx.swingAge + alpha)
@@ -347,7 +353,14 @@ export class Renderer {
     const effect = fxSel ? (overlayLayer ? fxSel.overlayEffect : fxSel.effect) : null
     if (effect?.flight && fxSel && f.attack) {
       const cut = Math.min(fr.w, Math.round(ax + effect.splitX))
+      // Recoil pivots at the feet. Its horizontal push falls off on recovery.
+      // The collision tip and the projectile path stay in the original coordinates.
+      const kickback = Math.exp(-fxSel.effectT / 9) * (f.attack.kind === 'special' ? 1 : .55)
+      const vibration = this.reducedMotion ? 0 : Math.sin(time * .82) * kickback
+      ctx.save()
+      ctx.transform(1, 0, vibration * .024, 1 + vibration * .012, 0, 0)
       ctx.drawImage(atlas.image, fr.x, fr.y, cut, fr.h, -ax, -ay, cut, fr.h)
+      ctx.restore()
       drawFlight(ctx, atlas.image, fr, f, f.attack, effect, cut, time, fxSel.effectFade, glowSprite(effect.color), this.art[f.slot].icons.get(effect.style), this.reducedMotion)
     } else if (effect && fxSel) {
       this.drawEffectFrame(atlas, fr, ax, ay, effect, fxSel.effectT, fxSel.effectFade)

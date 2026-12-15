@@ -192,7 +192,7 @@ export class FighterFx {
     this.tick++
     this.specialAge = f.state === 'SPECIAL' ? this.specialAge + 1 : 0
     // Include hitstop in the visual clock without extending the actual stun.
-    this.dizzyAge = f.state === 'HIT' && f.stunFrames + f.stateFrame >= 18 ? this.dizzyAge + 1 : 0
+    this.dizzyAge = f.state === 'HIT' ? this.dizzyAge + 1 : 0
     const start = f.attack?.startupFrames
     this.swingAge = start && f.stateFrame >= start - 2 ? this.swingAge + 1 : 0
     if (this.impact && ++this.impact.age >= (this.impact.special ? 36 : 24)) this.impact = null
@@ -327,7 +327,8 @@ export class FighterFx {
       (f.airborne && (Math.abs(f.vx) > 6 || Math.abs(f.vy) > 12)) ||
       (f.state === 'HIT' && Math.abs(f.vx) > 7) ||
       (f.state === 'KO' && f.airborne)
-    if (fast && !f.attack?.animation.effect?.flight && t % 2 === 0) {
+    const riggedHeavy = f.attack?.kind === 'heavy' && (f.def.id === 'producer' || f.def.id === 'host')
+    if (fast && !riggedHeavy && !f.attack?.animation.effect?.flight && t % 2 === 0) {
       const g = this.ghosts[this.ghostHead]
       if (g) {
         g.life = GHOST_LIFE

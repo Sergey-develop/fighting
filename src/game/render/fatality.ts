@@ -6,6 +6,7 @@ import { clamp } from '../core/types'
 import type { FighterDefinition } from '../fighters/types'
 import { BREAK_TICK, END_TICK } from '../rounds/fatality'
 import { accent } from './skill-flight'
+import { prepareRig } from './strike-rig'
 
 type Paint = CanvasRenderingContext2D
 const TAU = Math.PI * 2
@@ -18,6 +19,7 @@ const grids = new WeakMap<AtlasFrame, ReturnType<typeof tileGrid>>()
 export function prepareTiles(def: FighterDefinition) {
   // loadAtlas shares its promise with the VS fighter previews and fight session.
   void loadAtlas(def.assetDir).then(atlas => {
+    prepareRig(def, atlas)
     const ko = def.animations.ko
     for (const index of ko.frames) {
       const pose = atlas.rows[ko.row - 1]?.[index]
