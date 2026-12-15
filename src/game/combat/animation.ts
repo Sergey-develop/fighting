@@ -76,6 +76,21 @@ export function selectSprite(f: Fighter, out: SpriteSelection): SpriteSelection 
       out.effectT = t - s
       out.effectFade = t < s + ac ? 1 : Math.max(0, 1 - (t - s - ac) / Math.max(1, r * 0.6))
       out.effect = a.effect ?? null
+      if (a.effect?.flight) {
+        // Keep the release pose while the effect fades. Never replay a
+        // baked-in missile when the fighter recovers or the throw connects.
+        const age = f.contactTick ?? Math.min(t - s, ac - 1)
+        out.frame = phaseFrame(a.active, age, ac)
+        if (f.contactTick !== null) {
+          const elapsed = t - s - f.contactTick + atk.hitstop - f.hitstop
+          const duration = a.effect.flight.width ? 5 : atk.hitstop + 8
+          out.effectFade = Math.min(out.effectFade, Math.max(0, 1 - elapsed / duration))
+        }
+          if (out.effectFade <= 0) {
+          out.frame = a.recovery.at(-1) ?? 0
+          out.effect = null
+        }
+      }
     }
     const o = a.overlay
     if (o && t >= s) {

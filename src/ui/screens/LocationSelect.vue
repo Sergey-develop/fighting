@@ -50,7 +50,7 @@ function at(offset: number): LocationDefinition {
 }
 
 const current = computed(() => at(0))
-const sides = computed(() => ({ left: [at(-2), at(-1)], right: [at(1), at(2)] }))
+const sides = computed(() => ({ left: [at(-3), at(-2), at(-1)], right: [at(1), at(2), at(3)] }))
 
 function move(step: 1 | -1): void {
   if (chosen.value || spectating) return
@@ -104,6 +104,7 @@ useMenuInput(({ any }) => {
 
 <template>
   <div class="screen locations" :class="{ 'from-left': dir === -1 }">
+    <img v-if="current.image" class="backdrop" :src="current.image" alt="" draggable="false" />
     <div v-if="chosen" class="chosen-flash" />
     <div class="heading">
       <svg class="burst" viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true">
@@ -118,7 +119,7 @@ useMenuInput(({ any }) => {
     </div>
 
     <div class="carousel">
-      <div :key="`side-${focus}`" class="side slide">
+      <div :key="`left-${focus}`" class="side slide">
         <button v-for="l in sides.left" :key="l.id" class="card small" :class="{ locked: isLocationLocked(l) }" @click="pick(l)">
           <span class="frame">
             <span class="window">
@@ -149,7 +150,7 @@ useMenuInput(({ any }) => {
         <span class="plate">{{ current.name }}</span>
       </div>
 
-      <div :key="`side-${focus}`" class="side slide">
+      <div :key="`right-${focus}`" class="side slide">
         <button v-for="l in sides.right" :key="l.id" class="card small" :class="{ locked: isLocationLocked(l) }" @click="pick(l)">
           <span class="frame">
             <span class="window">
@@ -183,7 +184,17 @@ useMenuInput(({ any }) => {
 .locations {
   justify-content: center;
   gap: 1.6cqw;
-  background: rgba(10, 6, 28, 0.45);
+  isolation: isolate;
+  background: #0a061c;
+}
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: .48;
 }
 
 /* ------------------------------------------------------------- heading */
@@ -229,12 +240,12 @@ useMenuInput(({ any }) => {
 .carousel {
   display: flex;
   align-items: center;
-  gap: 2cqw;
+  gap: 0.6cqw;
   margin-top: 6cqw;
 }
 .side {
   display: flex;
-  gap: 1.2cqw;
+  gap: 0.35cqw;
 }
 .card {
   display: flex;
@@ -291,13 +302,13 @@ useMenuInput(({ any }) => {
 }
 
 .card.small .frame {
-  width: 13cqw;
-  height: 7.32cqw;
+  width: 9.5cqw;
+  height: 5.34cqw;
 }
 .card.small .plate {
-  font-size: 0.65cqw;
-  padding: 0.45cqw 1cqw;
-  min-width: 12cqw;
+  font-size: 0.56cqw;
+  padding: 0.45cqw 0.15cqw;
+  width: 9.4cqw;
 }
 .card.small:hover .frame-art {
   filter: brightness(1.25) drop-shadow(0 0 0.8cqw rgba(255, 46, 154, 0.8));
@@ -307,14 +318,14 @@ useMenuInput(({ any }) => {
   cursor: default;
 }
 .card.big .frame {
-  width: 40cqw;
-  height: 22.5cqw;
+  width: 38cqw;
+  height: 21.375cqw;
   filter: drop-shadow(0 0 1.2cqw rgba(255, 46, 154, 0.55));
 }
 .card.big .plate {
   margin-top: -1.2cqw;
-  font-size: 2cqw;
-  padding: 1cqw 4cqw;
+  font-size: 1.85cqw;
+  padding: 1cqw 2cqw;
   min-width: 36cqw;
   border-width: 0.4cqw;
   position: relative;

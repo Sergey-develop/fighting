@@ -1,0 +1,184 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { loadAtlas, fighterAssetUrl } from '@/game/assets/atlas'
+import { audioManager } from '@/game/audio/audio-manager'
+import { CombatSystem } from '@/game/combat/combat-system'
+import { Fighter } from '@/game/combat/fighter'
+import { TICK_MS } from '@/game/core/config'
+import { EventQueue } from '@/game/core/events'
+import { getFighter } from '@/game/fighters/registry'
+import { ROSTER } from '@/game/fighters/roster'
+import { ACTION_BIT, createInputFrame } from '@/game/input/actions'
+import { locationImage } from '@/game/locations/locations'
+import { FighterFx } from '@/game/render/fighter-fx'
+import { Renderer } from '@/game/render/renderer'
+import { VfxSystem } from '@/game/vfx/vfx'
+
+const roster = ROSTER.flatMap(r => r.kind === 'fighter' ? [r.fighter] : [])
+const selected = ref(0)
+const hero = computed(() => roster[selected.value]!)
+const special = ref(true)
+const move = computed(() => special.value ? hero.value.special : hero.value.attacks.heavy)
+const canvas = ref<HTMLCanvasElement>()
+const speed = ref(.5)
+const paused = ref(false)
+const failed = ref(false)
+const frame = ref(0)
+const end = 126
+let seek: ((frame: number) => void) | null = null
+watch(paused, (value) => { if (value) audioManager.stopVoice() }, { flush: 'sync' })
+function onVisibilityChange() {
+  if (document.hidden) audioManager.stopVoice()
+}
+
+// Use the very same combat ticks, fighter effects and renderer as a match.
+// Replaying a move never alters game settings, energy or match statistics.
+watch([hero, move, canvas], async ([def, attack, surface], _, cleanup) => {
+  if (!surface) return
+  let disposed = false
+  let raf = 0
+  cleanup(() => {
+    disposed = true
+    audioManager.stopVoice()
+    cancelAnimationFrame(raf)
+    seek = null
+  })
+  failed.value = false
+  audioManager.prepareFighter(def.id)
+  const other = getFighter(def.id === 'host' ? 'helper' : 'host')
+  try {
+    const atlases = await Promise.all([loadAtlas(def.assetDir), loadAtlas(other.assetDir)] as const)
+    if (disposed) return
+    const render = new Renderer(surface, atlases, locationImage('red-square'))
+    const a = new Fighter(def, 0)
+    const b = new Fighter(other, 1)
+    const fighters = [a, b] as const
+    const fx = [new FighterFx(), new FighterFx()] as const
+    const vfx = new VfxSystem()
+    const inputs = [createInputFrame(), createInputFrame()] as const
+    const events = new EventQueue()
+    const combat = new CombatSystem(fighters, events)
+    combat.controlEnabled = true
+    const reach = attack.hitbox.x + attack.hitbox.width / 2
+    let dim = 0
+    function reset() {
+      a.resetForRound(890 - reach / 2, 1)
+      b.resetForRound(890 + reach / 2, -1)
+      a.setState('IDLE')
+      b.setState('IDLE')
+      a.energy = 100
+      fx[0].reset()
+      fx[1].reset()
+      vfx.clear()
+      dim = 0
+      frame.value = 0
+    }
+    function step(sound: boolean) {
+      events.clear()
+      inputs[0].pressed = frame.value === 10 ? ACTION_BIT[special.value ? 'special' : 'heavy'] : 0
+      combat.step(inputs, frame.value++)
+      vfx.update()
+      fx[0].update(a, vfx)
+      fx[1].update(b, vfx)
+      const charging = a.state === 'SPECIAL' && a.attackPhase !== 'recovery'
+      dim += ((charging ? 1 : 0) - dim) * .2
+      for (let i = 0; i < events.length; i++) {
+        const e = events.at(i)
+        if (e.type === 'hit') fx[0].onHit(a, e, vfx)
+        if (sound && e.type === 'attack') audioManager.playAttack(def.id, e.sound)
+        if (sound && e.type === 'hit') audioManager.play(e.sound)
+      }
+    }
+    reset()
+    let last = performance.now()
+    let elapsed = 0
+    seek = (target) => {
+      paused.value = true
+      if (target < frame.value) reset()
+      while (frame.value < target) step(false)
+      render.render(fighters, vfx, 1, fx, dim)
+    }
+    function draw(now: number) {
+      if (!paused.value) {
+        elapsed += Math.min(100, now - last) * speed.value
+        while (elapsed >= TICK_MS) {
+          if (frame.value >= end) reset()
+          step(!document.hidden)
+          elapsed -= TICK_MS
+        }
+        render.render(fighters, vfx, 1, fx, dim)
+      }
+      last = now
+      raf = requestAnimationFrame(draw)
+    }
+    paused.value = false
+    raf = requestAnimationFrame(draw)
+  } catch {
+    if (!disposed) failed.value = true
+  }
+}, { flush: 'post' })
+function onKey(e: KeyboardEvent) {
+  if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return
+  if (e.code === 'KeyK' || e.code === 'KeyU') {
+    audioManager.stopVoice()
+    special.value = e.code === 'KeyU'
+    seek?.(0)
+    paused.value = false
+  }
+}
+window.addEventListener('keydown', onKey)
+document.addEventListener('visibilitychange', onVisibilityChange)
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('keydown', onKey)
+  seek = null
+})
+</script>
+
+<template>
+  <div class="screen showcase">
+    <canvas ref="canvas" :aria-label="move.name" />
+    <header>
+      <a href="./">◀ В игру</a>
+      <div class="portraits">
+        <button v-for="(f,i) in roster" :key="f.id" :aria-label="f.name" :title="f.name"
+          :aria-pressed="i === selected" @click="selected = i">
+          <img :src="fighterAssetUrl(f.assetDir, 'face-' + f.portraits.select + '.webp')" alt="" />
+        </button>
+      </div>
+      <button class="toggle" @click="special = !special">{{ special ? 'Удар · K' : 'Спец · U' }}</button>
+    </header>
+    <p v-if="failed">Не удалось загрузить бойца</p>
+    <footer>
+      <strong>{{ hero.name }} <span> / </span> {{ move.name }}</strong>
+      <input type="range" min="0" :max="end" :value="frame" aria-label="Кадр"
+        @input="seek?.(($event.target as HTMLInputElement).valueAsNumber)" />
+      <button @click="speed = speed === 1 ? .5 : speed === .5 ? .25 : 1">{{ speed }}×</button>
+      <button class="toggle" @click="paused = !paused">{{ paused ? 'Старт' : 'Пауза' }}</button>
+    </footer>
+  </div>
+</template>
+
+<style scoped>
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+header, footer {
+  position: absolute; left: 0; right: 0; display: flex; align-items: center;
+  justify-content: space-between; gap: 1.3cqw; padding: 1.1cqw 2cqw;
+}
+header { top: 0; background: linear-gradient(#0b0624, #120a24c9 65%, transparent); padding-bottom: 3cqw; }
+footer { bottom: 0; background: #100a29ed; border-top: .18cqw solid var(--p2); padding-block: .75cqw; }
+button, a {
+  font: inherit; color: white; text-decoration: none; text-transform: uppercase; cursor: pointer;
+  background: #231740; border: .22cqw solid #655393; padding: .8cqw; font-size: .94cqw;
+}
+.toggle { background: #e62182; border-color: #ff91c9; min-width: 9.5cqw; }
+.portraits { display: flex; gap: .55cqw; transform: skewX(-7deg); }
+.portraits button { width: 5.7cqw; height: 5.7cqw; padding: 0; overflow: hidden; }
+img { width: 100%; transform: skewX(7deg) scale(1.09); }
+button:hover, a:hover { border-color: white; }
+button[aria-pressed=true] { border-color: var(--p1); background: #972464; box-shadow: .24cqw .24cqw var(--p1); }
+strong { font-size: .94cqw; line-height: 1.4; text-transform: uppercase; font-weight: normal; }
+span { color: var(--p1); }
+input { flex: 1; cursor: pointer; min-width: 5cqw; accent-color: var(--p1); }
+p { position: absolute; top: 40%; }
+</style>

@@ -70,6 +70,7 @@ export function startAttack(f: Fighter, kind: AttackKind, tick: number, events: 
   f.attackSlot = slot
   f.attackConnected = false
   f.attackHitDone = false
+  f.contactTick = null
   if (!f.airborne) {
     f.pushHistory(kind, tick)
     f.vx = 0

@@ -13,8 +13,8 @@ import {
 import { maskCode, maskId, netDiag } from './diag'
 import { Handshake } from './handshake'
 
-/** Bumped whenever the message format changes: both sides must run the same build. */
-export const PROTOCOL_VERSION = 3
+/** Both peers must agree on message format and combat rules (v4: travelling hitboxes). */
+export const PROTOCOL_VERSION = 4
 
 /** Messages exchanged between the two browsers. */
 export type NetMessage =

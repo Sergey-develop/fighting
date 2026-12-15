@@ -21,6 +21,17 @@ export const SOUND_IDS = [
 
 export type SoundId = (typeof SOUND_IDS)[number]
 
-/** menu = main menu & screens, vs = pre-fight sting (plays once), fight = combat loop */
-export const MUSIC_IDS = ['menu', 'vs', 'fight'] as const
+export const MUSIC_IDS = ['menu', 'select', 'vs', 'fight', 'arcade'] as const
 export type MusicId = (typeof MUSIC_IDS)[number]
+
+export function arenaMusic(location: string): 'fight' | 'arcade' {
+  return ['vdnh', 'krasnaya-polyana', 'barvikha'].includes(location) ? 'arcade' : 'fight'
+}
+
+const ROUNDS = ['round-1', 'round-2', 'round-3', 'round-4'] as const
+export const CALLS = ['countdown', ...ROUNDS, 'win', 'lose', 'perfect', 'boss-rain'] as const
+export type Call = typeof CALLS[number]
+
+export function roundCall(round: number): Call {
+  return ROUNDS[round - 1] ?? 'round-4'
+}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, defineAsyncComponent, watch } from 'vue'
 import { audioManager } from './game/audio/audio-manager'
-import { sceneImageUrl } from './game/locations/locations'
+import { locationImage, sceneImageUrl } from './game/locations/locations'
 import { app } from './ui/store'
 import MainMenu from './ui/screens/MainMenu.vue'
 import OnlineLobby from './ui/screens/OnlineLobby.vue'
@@ -13,14 +13,20 @@ import ResultScreen from './ui/screens/ResultScreen.vue'
 import ControlsScreen from './ui/screens/ControlsScreen.vue'
 import SettingsScreen from './ui/screens/SettingsScreen.vue'
 
-const scene = sceneImageUrl()
-const stageStyle = computed(() => (scene ? { backgroundImage: `url("${scene}")` } : {}))
+const showcase = new URLSearchParams(location.search).has('skills')
+const SkillShowcase = defineAsyncComponent(() => import('./ui/screens/SkillShowcase.vue'))
+const stageStyle = computed(() => {
+  const inMatch = app.screen === 'versus' || app.screen === 'fight' || app.screen === 'result'
+  const scene = inMatch ? locationImage(app.location) : sceneImageUrl()
+  return scene ? { backgroundImage: `url("${scene}")` } : {}
+})
 
 watch(
   () => app.screen,
   (s) => {
     // VS and fight screens start their own tracks
-    if (s !== 'fight' && s !== 'versus') audioManager.playMusic('menu')
+    if (showcase || s === 'fight' || s === 'versus') return
+    audioManager.playMusic(s === 'select' || s === 'location' ? 'select' : 'menu')
   },
   { immediate: true },
 )
@@ -28,7 +34,8 @@ watch(
 
 <template>
   <div class="stage" :style="stageStyle">
-    <MainMenu v-if="app.screen === 'menu'" />
+    <SkillShowcase v-if="showcase" />
+    <MainMenu v-else-if="app.screen === 'menu'" />
     <OnlineLobby v-else-if="app.screen === 'online'" />
     <CharacterSelect v-else-if="app.screen === 'select'" />
     <LocationSelect v-else-if="app.screen === 'location'" />

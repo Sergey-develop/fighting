@@ -1,6 +1,7 @@
 import { AiController } from './ai/ai-controller'
 import { loadAtlas, type SpriteAtlas } from './assets/atlas'
 import { audioManager } from './audio/audio-manager'
+import { arenaMusic, roundCall } from './audio/sounds'
 import { HudBridge } from './bridge/hud-bridge'
 import { CombatSystem } from './combat/combat-system'
 import { Fighter } from './combat/fighter'
@@ -29,6 +30,7 @@ export interface FightSetup {
   showHitboxes: boolean
   /** arena background image (null = gradient) */
   stageImage: string | null
+  location: string
   /** online match: the opponent's seat is driven by the network */
   online?: {
     link: NetConnection
@@ -149,11 +151,13 @@ export class FightSession {
   }
 
   start(): void {
+    for (const f of this.fighters) audioManager.prepareFighter(f.def.id)
     this.match.startMatch()
     this.loop.start()
   }
 
   destroy(): void {
+    audioManager.stopVoice()
     this.loop.stop()
     this.onMatchEnd = null
     this.setup.online?.link.setGameHandler(null)
@@ -224,6 +228,7 @@ export class FightSession {
       return
     }
     const disconnected = s.disconnected[0] || s.disconnected[1]
+    if (!this.loop.paused && (this.userPaused || disconnected)) audioManager.stopVoice()
     this.loop.paused = this.userPaused || disconnected
     s.paused = this.loop.paused
   }
@@ -340,7 +345,7 @@ export class FightSession {
       const attacker = this.fighters[e.slot]
       switch (e.type) {
         case 'attack':
-          audioManager.play(e.sound)
+          audioManager.playAttack(attacker.def.id, e.sound)
           break
         case 'jump':
           audioManager.play('jump')
@@ -350,12 +355,12 @@ export class FightSession {
           break
         case 'hit':
           audioManager.play(e.sound)
-          this.vfx.hit(e.x, e.y, e.impact, e.color, attacker.facing, e.shake)
+            this.fx[e.slot].onHit(attacker, e, this.vfx)
           break
         case 'guardBreak':
           audioManager.play('guard-break')
           audioManager.play(e.sound)
-          this.vfx.hit(e.x, e.y, e.impact, e.color, attacker.facing, e.shake)
+            this.fx[e.slot].onHit(attacker, e, this.vfx)
           s.fighters[e.slot].guardBreakSerial++
           break
         case 'block':
@@ -364,6 +369,7 @@ export class FightSession {
           break
         case 'ko':
           audioManager.play('ko')
+          if (attacker.def.id === 'boss') audioManager.call('boss-rain')
           this.vfx.ko()
           break
         case 'energyDenied':
@@ -386,11 +392,18 @@ export class FightSession {
         this.fx[0].reset()
         this.fx[1].reset()
         this.superDim = 0
-        audioManager.play('round')
+        audioManager.stopVoice()
+        audioManager.call(roundCall(m.round))
         // every round (also after a rematch / restart) starts the fight track from the top;
         // coming from the VS sting it crossfades
-        audioManager.playMusic('fight', { restart: true })
+        audioManager.playMusic(arenaMusic(this.setup.location), { restart: true })
       } else if (phase === 'FIGHT_TEXT') audioManager.play('fight')
+      else if (phase === 'ROUND_END' && m.roundResult !== 'draw' && m.roundResult !== null) {
+        audioManager.stopVoice()
+        const winner = this.fighters[m.roundResult]
+        const lost = this.setup.mode !== 'versus' && m.roundResult !== (this.setup.online?.localSlot ?? 0)
+        audioManager.call(lost ? 'lose' : winner.hp === winner.def.stats.maxHp ? 'perfect' : 'win')
+      }
     }
     if (m.phase === 'MATCH_END' && !this.finished) {
       this.matchEndTicks++

@@ -1,4 +1,7 @@
-import type { SpriteAtlas } from '../assets/atlas'
+import { fighterAssetUrl, type SpriteAtlas } from '../assets/atlas'
+import { drawCharge, drawCutIn, drawImpact } from './super-art'
+import { attackRect } from '../combat/flight'
+import { drawFlight } from './skill-flight'
 import { COMBAT_CONFIG } from '../core/config'
 import { createRect, type Rect } from '../core/types'
 import { createSpriteSelection, selectSprite, type SpriteSelection } from '../combat/animation'
@@ -26,6 +29,8 @@ export class Renderer {
   private sceneImage: HTMLImageElement | null = null
   private readonly sel: [SpriteSelection, SpriteSelection] = [createSpriteSelection(), createSpriteSelection()]
   private readonly rect: Rect = createRect()
+  private readonly faces = new Map<string, HTMLImageElement>()
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   options: RenderOptions = { showHitboxes: false }
 
   constructor(
@@ -101,8 +106,26 @@ export class Renderer {
     if (!this.background) this.background = this.buildBackground()
 
     ctx.save()
-    if (vfx.shake > 0.5) {
-      ctx.translate((Math.random() - 0.5) * vfx.shake * 2, (Math.random() - 0.5) * vfx.shake)
+    const [a, b] = fighters
+    for (const f of fighters) {
+      if (!this.faces.has(f.def.id)) {
+        const face = new Image()
+        face.src = fighterAssetUrl(f.def.assetDir, `face-${f.def.portraits.select}.webp`)
+        this.faces.set(f.def.id, face)
+      }
+    }
+    if (!this.reducedMotion) {
+      // Centre the punch-in on the duel. Ease it out before either player reaches the edge.
+      const impact = fx[0].impact ?? fx[1].impact
+      const punch = impact ? (impact.special ? .079 : .028) * Math.max(0, 1 - impact.age / 21) ** 2 : 0
+      const room = Math.max(0, Math.min(1, (ARENA.width - Math.abs(a.x - b.x) - 320) / 650))
+      const zoom = 1 + (.048 * dim + punch) * room + vfx.shake * .002
+      const x = Math.min(ARENA.width - 320, Math.max(320, (a.x + b.x) / 2))
+      const y = ARENA.floorY - 240
+      const shake = vfx.shake
+      ctx.translate(x + Math.sin(fx[0].time * 2.4) * shake, y + Math.cos(fx[0].time * 3.2) * shake * .45)
+      ctx.scale(zoom, zoom)
+      ctx.translate(-x, -y)
     }
     ctx.drawImage(this.background, 0, 0)
     if (dim > 0.01) {
@@ -113,10 +136,24 @@ export class Renderer {
       ctx.globalAlpha = 1
     }
 
+    // Keep airborne fighters and the HUD in front of the cut-in.
+    const lead = fx[1].specialAge && (!fx[0].specialAge || fx[1].specialAge < fx[0].specialAge) ? b : a
+    const face = this.faces.get(lead.def.id)
+    const panel = face && !this.reducedMotion && fx[lead.slot].specialAge > 0
+    const overhead = a.y > 48 || b.y > 48
+    if (panel && overhead) {
+      ctx.save()
+      ctx.resetTransform()
+      drawCutIn(ctx, lead, fx[lead.slot].specialAge, face)
+      ctx.restore()
+    }
     for (const f of fighters) this.drawShadow(f, alpha)
+    for (const f of fighters) {
+      const e = f.attack?.animation.effect
+      if (e?.flight) drawCharge(ctx, f, fx[f.slot].time, this.glowSprite(e.color))
+    }
     for (const f of fighters) this.drawGhosts(f, fx[f.slot])
     // attacker on top
-    const [a, b] = fighters
     const aFirst = isAttackState(b.state) && !isAttackState(a.state)
     if (aFirst) {
       this.drawFighter(a, alpha, fx[0])
@@ -127,15 +164,20 @@ export class Renderer {
     }
     for (const f of fx) this.drawBolts(f)
     this.drawParticles(vfx)
+    for (const f of fighters) {
+      const hit = fx[f.slot].impact
+      if (hit) drawImpact(ctx, f, hit, this.glowSprite(hit.color))
+    }
     if (this.options.showHitboxes) for (const f of fighters) this.drawBoxes(f)
     ctx.restore()
 
-    if (vfx.flashAlpha > 0) {
+    if (!this.reducedMotion && vfx.flashAlpha > 0) {
       ctx.globalAlpha = vfx.flashAlpha
       ctx.fillStyle = vfx.flashColor
       ctx.fillRect(0, 0, ARENA.width, ARENA.height)
       ctx.globalAlpha = 1
     }
+    if (panel && !overhead) drawCutIn(ctx, lead, fx[lead.slot].specialAge, face)
   }
 
   private screenX(f: Fighter, alpha: number): number {
@@ -167,7 +209,10 @@ export class Renderer {
     if (sel.overlayRow >= 0) {
       this.drawFrame(atlas, f, sel.overlayRow, sel.overlayFrame, x + f.facing * sel.overlayOffsetX, ARENA.floorY - sel.overlayOffsetY, scale, false, f.facing, 1, 1, 0, sel, true)
     }
-    this.drawFrame(atlas, f, sel.row, sel.frame, x, y, scale, f.flashFrames > 0 && f.flashFrames % 4 < 2, f.facing, fx.sx, fx.sy, fx.rot, sel, false)
+    const launch = sel.effect?.flight
+    // Keep launch coordinates stable while the arm is extended.
+    this.drawFrame(atlas, f, sel.row, sel.frame, x, y, scale, f.flashFrames > 0 && f.flashFrames % 4 < 2,
+      f.facing, launch ? 1 : fx.sx, launch ? 1 : fx.sy, launch ? 0 : fx.rot, sel, false, fx.time)
   }
 
   /** Fading afterimages of recent poses. */
@@ -207,7 +252,7 @@ export class Renderer {
 
   private drawAura(x: number, y: number, fx: FighterFx): void {
     const ctx = this.ctx
-    const pulse = 1 + 0.06 * Math.sin(performance.now() * 0.02)
+    const pulse = 1 + 0.06 * Math.sin(fx.time / 3)
     const w = 430 * pulse
     const h = 560 * pulse
     ctx.save()
@@ -232,6 +277,7 @@ export class Renderer {
     rot: number,
     fxSel: SpriteSelection | null = null,
     overlayLayer = false,
+    time = 0,
   ): void {
     const fr = atlas.rows[row - 1]?.[frame]
     if (!fr) return
@@ -252,7 +298,11 @@ export class Renderer {
     if (rot !== 0) ctx.rotate(rot * facing)
     ctx.scale(facing * scale * sx, scale * sy)
     const effect = fxSel ? (overlayLayer ? fxSel.overlayEffect : fxSel.effect) : null
-    if (effect && fxSel) {
+    if (effect?.flight && fxSel && f.attack) {
+      const cut = Math.min(fr.w, Math.round(ax + effect.splitX))
+      ctx.drawImage(atlas.image, fr.x, fr.y, cut, fr.h, -ax, -ay, cut, fr.h)
+      drawFlight(ctx, atlas.image, fr, f, f.attack, effect, cut, time, fxSel.effectFade, this.glowSprite(effect.color))
+    } else if (effect && fxSel) {
       this.drawEffectFrame(atlas, fr, ax, ay, effect, fxSel.effectT, fxSel.effectFade)
     } else {
       ctx.drawImage(atlas.image, fr.x, fr.y, fr.w, fr.h, -ax, -ay, fr.w, fr.h)
@@ -474,7 +524,7 @@ export class Renderer {
     }
     const atk = f.attack
     if (atk && f.attackPhase === 'active') {
-      const r = f.boxToRect(atk.hitbox, this.rect)
+      const r = attackRect(f, atk, this.rect)
       ctx.strokeStyle = 'rgba(255,60,60,0.95)'
       ctx.strokeRect(r.left, ARENA.floorY - r.top, r.right - r.left, r.top - r.bottom)
     }

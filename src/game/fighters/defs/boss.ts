@@ -12,12 +12,17 @@ export default castMember({
     ko: { ...pose(3, [1, 2], 7), topple: true },
   },
   jab: strike(2, [2], [3], [3, 2]), kickName: 'Взмах портфелем', kick: strike(4, [1, 2, 3], [4], [4, 0]),
-  heavy: { name: 'Кипа бумаг', damage: 112, startup: 23, reach: 680, animation: strike(5, [1, 2], [3, 4], [4, 0]) },
+  heavy: {
+    name: 'Кипа бумаг', damage: 112, startup: 23, reach: 680,
+    animation: strike(5, [1, 2], [3, 4], [4, 0], {
+      style: 'letters', splitX: 282, originY: 235, color: '#ffb949', flight: { ticks: 10 },
+    }),
+  },
   special: {
     name: 'Тотальный контроль', color: '#ffd438', damage: 186, startup: 31, reach: 1030,
     animation: {
       ...strike(6, [1, 2], [3, 4, 4], [4, 2, 0]),
-      effect: { style: 'lightning', splitX: 385, originY: 180, color: '#ffd438' },
+      effect: { style: 'lightning', splitX: 415, originY: 196, color: '#ffd438', flight: { ticks: 10 } },
     },
   },
   combos: ['Вызов в кабинет', 'Выговор', 'Уволен!'],

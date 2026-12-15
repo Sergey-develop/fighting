@@ -215,7 +215,7 @@ const developer: FighterDefinition = {
       startup: [1, 2],
       active: [3, 4, 5],
       recovery: [5, 0],
-      effect: { style: 'lightning', splitX: 105, originY: 130, color: '#5ad8ff' },
+      effect: { style: 'lightning', splitX: 111, originY: 154, color: '#5ad8ff', flight: { ticks: 7 } },
     },
   },
   combos: [

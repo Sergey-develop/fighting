@@ -197,7 +197,7 @@ const producer: FighterDefinition = {
       startup: [1, 2],
       active: [3, 4, 5],
       recovery: [5, 0],
-      effect: { style: 'money', splitX: 92, originY: 160, color: '#ffd23a' },
+      effect: { style: 'money', splitX: 103, originY: 177, color: '#ffd23a', flight: { ticks: 14 } },
     },
   },
   combos: [

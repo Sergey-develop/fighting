@@ -10,7 +10,9 @@ export default castMember({
   heavy: { name: 'Панчлайн', damage: 108, startup: 12, reach: 232, animation: strike(6, [1, 2, 3], [4], [3, 0]) },
   special: {
     name: 'Взрыв смеха', color: '#ffdf48', damage: 164, startup: 18, reach: 565,
-    animation: strike(7, [1, 2], [3, 4, 5, 5], [4, 1, 0]),
+    animation: strike(7, [1, 2], [3, 4, 5, 5], [4, 1, 0], {
+      style: 'laugh', splitX: 140, originY: 180, color: '#ffdf48', flight: { ticks: 12 },
+    }),
   },
   combos: ['Разогрев', 'Открытый микрофон', 'На бис'],
 })

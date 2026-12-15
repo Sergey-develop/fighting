@@ -1,11 +1,11 @@
-import type { AttackAnimation, AttackDefinition, FighterAnimations, FighterDefinition, LoopAnimation } from './types'
+import type { AnimationEffect, AttackAnimation, AttackDefinition, FighterAnimations, FighterDefinition, LoopAnimation } from './types'
 
 export function pose(row: number, frames: number[], ticksPerFrame = 9, loop = false): LoopAnimation {
   return { row, frames, ticksPerFrame, loop }
 }
 
-export function strike(row: number, startup: number[], active: number[], recovery: number[]): AttackAnimation {
-  return { row, startup, active, recovery }
+export function strike(row: number, startup: number[], active: number[], recovery: number[], effect?: AnimationEffect): AttackAnimation {
+  return { row, startup, active, recovery, effect }
 }
 
 interface Move {
@@ -57,7 +57,7 @@ export function castMember(c: CastMember): FighterDefinition {
       kind,
       damage: air ? Math.round(damage * .8) : damage,
       startupFrames: air ? Math.ceil(start * .72) : start,
-      activeFrames: (light ? 3 : heavy ? 7 : 4) + (air ? 2 : 0),
+      activeFrames: (light ? 3 : heavy ? Math.max(7, c.heavy.animation.effect?.flight?.ticks ?? 0) : 4) + (air ? 2 : 0),
       recoveryFrames: air ? (heavy ? 14 : 9) : (light ? 10 : heavy ? 23 : 15) + tempo,
       hitbox: {
         x: (near + reach) / 2, width: reach - near,

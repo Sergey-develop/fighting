@@ -2,6 +2,7 @@ import { COMBAT_CONFIG, TICK_RATE } from '../core/config'
 import type { EventQueue } from '../core/events'
 import { clamp, rectsOverlap, type Facing } from '../core/types'
 import type { InputFrame } from '../input/actions'
+import { attackRect } from './flight'
 import { applyInput } from './controller'
 import { type Fighter, isAttackState, isGroundActionable } from './fighter'
 
@@ -178,7 +179,7 @@ export class CombatSystem {
     const atk = a.attack
     if (!atk || a.attackHitDone || !isAttackState(a.state) || a.attackPhase !== 'active') return
     if (!this.isHittable(d)) return
-    const hit = a.boxToRect(atk.hitbox, a.hitRect)
+    const hit = attackRect(a, atk, a.hitRect)
     const n = d.computeHurtboxes()
     for (let i = 0; i < n; i++) {
       const hurt = d.hurtRects[i]
@@ -203,6 +204,7 @@ export class CombatSystem {
     const atk = a.attack
     if (!atk) return
     a.attackHitDone = true
+    a.contactTick = a.stateFrame - atk.startupFrames
     a.attackConnected = true
     const rec = a.lastHistory()
     if (rec) rec.connected = true
@@ -284,7 +286,7 @@ export class CombatSystem {
       e.impact = atk.impact
       e.sound = atk.hitSound
       e.shake = atk.screenShake ?? 0
-      e.color = atk.vfxColor ?? '#ffffff'
+      e.color = atk.vfxColor ?? atk.animation.effect?.color ?? '#ffffff'
     }
     if (combo) {
       a.lastComboName = combo.name

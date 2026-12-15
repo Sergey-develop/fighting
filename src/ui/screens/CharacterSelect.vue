@@ -109,7 +109,8 @@ if (isOnline) {
     ([cursor, ready]) => {
       const s = seats[them]
       if (s.cursor !== cursor) audioManager.play('ui-move')
-      if (ready !== s.ready) audioManager.play(ready ? 'ui-confirm' : 'ui-back')
+      if (ready && !s.ready && ROSTER[cursor]) audioManager.selectFighter(ROSTER[cursor].id)
+      else if (!ready && s.ready) audioManager.play('ui-back')
       s.cursor = cursor
       s.ready = ready
       window.clearTimeout(startTimer)
@@ -155,7 +156,7 @@ function confirm(slot: PlayerSlot): void {
     return
   }
   s.ready = true
-  audioManager.play('ui-confirm')
+  audioManager.selectFighter(fighterAt(slot)!.id)
   if (vsAi && slot === 0) {
     aiChoose()
     return
@@ -195,7 +196,7 @@ function aiChoose(): void {
       ai.cursor = target
       rolling.value = false // the full fighter + description appear only now
       ai.ready = true
-      audioManager.play('ui-confirm')
+      audioManager.selectFighter(fighterAt(1)!.id)
       window.clearTimeout(startTimer)
       startTimer = window.setTimeout(startFight, LOCK_IN_MS)
       return

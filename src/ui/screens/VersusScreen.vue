@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { audioManager } from '@/game/audio/audio-manager'
+import { arenaMusic } from '@/game/audio/sounds'
 import { PLAYER_SLOTS } from '@/game/core/types'
 import { getFighter } from '@/game/fighters/registry'
 import { hasMenu } from '@/game/input/actions'
@@ -41,12 +42,14 @@ function tick(n: number): void {
     return
   }
   count.value = n
-  audioManager.play('round')
+  audioManager.call('countdown')
   timer = window.setTimeout(() => tick(n - 1), STEP_MS)
 }
 
 onMounted(() => {
+  for (const def of defs) audioManager.prepareFighter(def.id)
   audioManager.playMusic('vs', { loop: false })
+  audioManager.prepareMusic(arenaMusic(app.location))
   timer = window.setTimeout(() => tick(COUNT_FROM), INTRO_MS)
 })
 

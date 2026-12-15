@@ -92,6 +92,8 @@ export class Fighter {
   attackConnected = false
   /** current attack already applied its hit this activation */
   attackHitDone = false
+  /** Active tick of contact, used to stop the outgoing effect on its target. */
+  contactTick: number | null = null
   /** combo this attack finishes, if any */
   attackCombo: ComboDefinition | null = null
   /** number of attacks linked through cancels */
@@ -156,6 +158,7 @@ export class Fighter {
     this.attackSlot = null
     this.attackConnected = false
     this.attackHitDone = false
+    this.contactTick = null
     this.attackCombo = null
     this.chainLength = 0
     this.airAttacksUsed = 0

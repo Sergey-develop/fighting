@@ -1,6 +1,19 @@
 import { createSpriteSelection, selectSprite, type SpriteSelection } from '../combat/animation'
 import { isAttackState, type Fighter } from '../combat/fighter'
+import { tipDistance } from '../combat/flight'
 import type { VfxSystem } from '../vfx/vfx'
+import type { GameEvent } from '../core/events'
+import type { EffectStyle } from '../fighters/types'
+
+export interface SkillHit {
+  age: number
+  x: number
+  y: number
+  facing: number
+  style: EffectStyle
+  color: string
+  special: boolean
+}
 
 /** One afterimage of the fighter's pose. */
 export interface Ghost {
@@ -62,8 +75,29 @@ export class FighterFx {
   private ghostHead = 0
   private wasAirborne = false
   private tick = 0
+  /** Visual time also advances during hitstop. Pausing the match freezes it. */
+  get time(): number { return this.tick }
+  specialAge = 0
+  // Keep the contact point even after the attacker has recovered or moved.
+  impact: SkillHit | null = null
+
+  onHit(f: Fighter, event: GameEvent, vfx: VfxSystem): void {
+    const effect = f.attack?.animation.effect
+    const special = event.impact === 'special'
+    const color = special ? event.color : effect?.color ?? '#ffd21f'
+    vfx.hit(event.x, event.y, event.impact, color, f.facing, event.shake)
+    if (!effect?.flight) return
+    this.impact = {
+      age: 0, x: event.x, y: event.y, facing: f.facing, style: effect.style, color, special,
+    }
+    if (event.y < 310) vfx.shock(event.x, color, special ? 310 : 165)
+    if (special) vfx.dust(event.x, 10, f.facing, 1.5)
+  }
 
   reset(): void {
+    this.tick = 0
+    this.impact = null
+    this.specialAge = 0
     this.sx = this.sy = 1
     this.rot = this.ox = this.oy = 0
     this.aura = 0
@@ -98,6 +132,9 @@ export class FighterFx {
 
     // charge-up swirl of the money spray (before the spray itself appears)
     const charging = f.attack?.animation.effect
+    if (charging?.flight && f.attackPhase === 'startup' && f.stateFrame === 1) {
+      vfx.pulse(f.x + f.facing * 65, f.y + charging.originY * scale, charging.color, 72)
+    }
     if (charging?.style === 'money' && f.attackPhase === 'startup' && t % 3 === 0) {
       vfx.money(f.x + f.facing * 60, f.y + charging.originY * scale, f.facing, 3, Math.PI * 2)
     }
@@ -106,19 +143,21 @@ export class FighterFx {
     if (e && sel.effectFade > 0) {
       const hx = f.x + f.facing * e.splitX * scale
       const hy = f.y + e.originY * scale
+      const reach = f.attack ? tipDistance(f, f.attack, e) - e.splitX * scale : 0
+      if (e.flight && !e.flight.width && t % 2 === 0) {
+        vfx.ember(hx + f.facing * reach, hy - 50, e.color)
+      }
       switch (e.style) {
         case 'lightning': {
-          const atk = f.attack
-          const reach = atk ? atk.hitbox.x + atk.hitbox.width / 2 - e.splitX * scale : 600
           this.boltAlpha = sel.effectFade
           this.boltColor = e.color
-          if (t % 2 === 0) this.makeBolts(hx, hy, f.facing, reach)
+          this.makeBolts(hx, hy, f.facing, reach)
           if (t % 2 === 0) vfx.ember(hx + f.facing * Math.random() * reach, hy - 60, Math.random() < 0.5 ? e.color : '#ffe23a')
           break
         }
         case 'money': {
           const n = sel.effectFade >= 1 ? 2 : t % 3 === 0 ? 1 : 0
-          for (let i = 0; i < n; i++) vfx.money(hx, hy, f.facing, 15, 0.9)
+          for (let i = 0; i < n; i++) vfx.money(hx + f.facing * Math.random() * reach, hy, f.facing, 11, 0.9)
           break
         }
         case 'portal': {
@@ -149,6 +188,8 @@ export class FighterFx {
 
   update(f: Fighter, vfx: VfxSystem): void {
     this.tick++
+    this.specialAge = f.state === 'SPECIAL' ? this.specialAge + 1 : 0
+    if (this.impact && ++this.impact.age >= (this.impact.special ? 36 : 24)) this.impact = null
     const t = this.tick
     for (const g of this.ghosts) if (g.life > 0) g.life--
     this.animateEffects(f, vfx, t)
@@ -230,7 +271,7 @@ export class FighterFx {
         }
         if (atk && strong && phase !== 'recovery' && phase !== 'done') {
           auraTarget = phase === 'startup' ? 0.6 + 0.4 * Math.sin(t * 0.6) : 1
-          this.auraColor = atk.vfxColor ?? '#ffd21f'
+          this.auraColor = atk.vfxColor ?? atk.animation.effect?.color ?? '#ffd21f'
           if (f.state === 'SPECIAL' && t % 2 === 0) vfx.ember(f.x, f.y + 40, this.auraColor)
           if (f.state === 'HEAVY_ATTACK') auraTarget *= 0.5
         }
@@ -280,7 +321,7 @@ export class FighterFx {
       (f.airborne && (Math.abs(f.vx) > 6 || Math.abs(f.vy) > 12)) ||
       (f.state === 'HIT' && Math.abs(f.vx) > 7) ||
       (f.state === 'KO' && f.airborne)
-    if (fast && t % 2 === 0) {
+    if (fast && !f.attack?.animation.effect?.flight && t % 2 === 0) {
       const g = this.ghosts[this.ghostHead]
       if (g) {
         g.life = GHOST_LIFE

@@ -84,7 +84,7 @@ export class VfxSystem {
       burst.life = burst.maxLife = impact === 'light' ? 9 : 13
       burst.size = cfg.burst
       burst.rotation = Math.random() * Math.PI
-      burst.color = impact === 'special' ? color : impact === 'heavy' ? '#ffd21f' : '#ffffff'
+      burst.color = impact === 'light' ? '#ffffff' : color
     }
     for (let i = 0; i < cfg.pixels; i++) {
       const p = this.spawn('pixel')
@@ -102,7 +102,7 @@ export class VfxSystem {
     }
     if (shake > 0) this.addShake(shake, impact === 'special' ? 18 : 10)
     if (impact === 'special') {
-      this.flashAlpha = 0.35
+      this.flashAlpha = 0.16
       this.flashColor = color
     }
   }

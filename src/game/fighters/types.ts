@@ -40,6 +40,8 @@ export type BlockInteraction = 'blockable' | 'guardBreak'
  * can reuse them.
  */
 export type EffectStyle = 'lightning' | 'money' | 'codePillar' | 'portal'
+  | 'feast' | 'invoices' | 'ideas' | 'sound' | 'radios' | 'laugh' | 'confetti'
+  | 'coffee' | 'burger' | 'speaker' | 'pen' | 'letters'
 
 export interface AnimationEffect {
   style: EffectStyle
@@ -52,6 +54,8 @@ export interface AnimationEffect {
   /** height of the emitter (hand / portal centre) above the feet, atlas px */
   originY: number
   color: string
+  /** Travel time in active ticks. Detached throws have a finite moving width. */
+  flight?: { ticks: number; width?: number; arc?: number }
 }
 
 /** Indices refer to frames inside one row of the fighter's sprite atlas. */

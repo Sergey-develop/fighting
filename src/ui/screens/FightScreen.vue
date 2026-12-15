@@ -84,6 +84,7 @@ onMounted(async () => {
         roundTimeSeconds: isOnline ? online.roundTime : settings.value.roundTimeSeconds,
         showHitboxes: settings.value.showHitboxes,
         stageImage: locationImage(app.location),
+        location: app.location,
         online: isOnline
           ? { link: net, localSlot: net.localSlot, matchId: online.matchId, delay: online.delay }
           : undefined,

@@ -1,4 +1,4 @@
-import { MUSIC_IDS, SOUND_IDS, type MusicId, type SoundId } from './sounds'
+import { CALLS, MUSIC_IDS, SOUND_IDS, type Call, type MusicId, type SoundId } from './sounds'
 
 /**
  * Sound files are optional. Drop files named after a SoundId into /audio
@@ -6,19 +6,25 @@ import { MUSIC_IDS, SOUND_IDS, type MusicId, type SoundId } from './sounds'
  * picked up at build time. Missing sounds fall back to tiny procedural
  * WebAudio blips (can be disabled in settings) — no placeholder files exist.
  */
-const files = import.meta.glob<string>('/audio/*.{mp3,ogg,wav,m4a,webm}', {
+const files = import.meta.glob<string>(['/audio/*.{mp3,ogg,wav,m4a,webm}', '/audio/gef/*.mp3'], {
   eager: true,
   query: '?url',
   import: 'default',
 })
 
-function findFile(name: string): string | null {
-  for (const [path, url] of Object.entries(files)) {
-    const base = path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'))
-    // decodeURI: Vite may hand back percent-encoded paths for non-ASCII names
-    if (base === name || decodeURIComponent(base) === name) return url
-  }
-  return null
+const clips = new Map(Object.entries(files).map(([path, url]) => [
+  decodeURIComponent(path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'))), url,
+]))
+function findFile(name: string): string | null { return clips.get(name) ?? null }
+
+const moves = {
+  'whiff-light': 'light', 'whiff-kick': 'kick', 'whiff-heavy': 'heavy', 'special-charge': 'special',
+} as const
+
+export function fighterClip(id: string, sound: SoundId): string | null {
+  if (!(sound in moves)) return null
+  const action = moves[sound as keyof typeof moves]
+  return findFile(id + '-' + action) ?? (action === 'kick' ? findFile(id + '-light') : null)
 }
 
 /** Extra accepted file names per sound effect (checked after the id itself). */
@@ -50,6 +56,8 @@ for (const id of SOUND_IDS) {
 /** Accepted file names (without extension) per track, first match wins. */
 const MUSIC_FILE_NAMES: Readonly<Record<MusicId, readonly string[]>> = {
   menu: ['music-menu', 'главное меню'],
+  select: ['music-select', 'music-menu', 'главное меню'],
+  arcade: ['music-arcade', 'music-fight', 'бой'],
   vs: ['music-vs', 'выбор персонажей'],
   fight: ['music-fight', 'бой'],
 }
@@ -110,7 +118,10 @@ export class AudioManager {
   private ctx: AudioContext | null = null
   private sfxGain: GainNode | null = null
   private noise: AudioBuffer | null = null
-  private readonly buffers = new Map<string, AudioBuffer | 'loading' | 'failed'>()
+  private readonly buffers = new Map<string, Promise<AudioBuffer | null>>()
+  private voice: { source: AudioBufferSourceNode; gain: GainNode; rank: number; url: string } | null = null
+  private voiceSerial = 0
+  private duck: GainNode | null = null
   private musicBus: GainNode | null = null
   private current: MusicTrack | null = null
   /** what should be playing; survives until the AudioContext is unlocked */
@@ -132,11 +143,17 @@ export class AudioManager {
     this.sfxGain = this.ctx.createGain()
     this.sfxGain.connect(this.ctx.destination)
     this.musicBus = this.ctx.createGain()
-    this.musicBus.connect(this.ctx.destination)
+    this.duck = this.ctx.createGain()
+    this.musicBus.connect(this.duck)
+    this.duck.connect(this.ctx.destination)
     this.applyVolumes()
     // preload real files
     for (const url of Object.values(SOUND_URLS)) if (url) void this.load(url)
-    for (const id of MUSIC_IDS) void this.loadMusic(id)
+    for (const id of CALLS) {
+      const url = findFile(id)
+      if (url) void this.load(url)
+    }
+    for (const [name, url] of clips) if (name.endsWith('-select') && !name.startsWith('music-')) void this.load(url)
     const w = this.wanted
     if (w) this.playMusic(w.id, { loop: w.loop })
   }
@@ -151,35 +168,95 @@ export class AudioManager {
     if (this.musicBus) this.musicBus.gain.value = this.volumes.master * this.volumes.music
   }
 
-  private async load(url: string): Promise<void> {
+  private load(url: string): Promise<AudioBuffer | null> {
     const ctx = this.ctx
-    if (!ctx || this.buffers.has(url)) return
-    this.buffers.set(url, 'loading')
-    try {
-      const res = await fetch(url)
-      const data = await res.arrayBuffer()
-      this.buffers.set(url, await ctx.decodeAudioData(data))
-    } catch {
-      this.buffers.set(url, 'failed')
+    if (!ctx) return Promise.resolve(null)
+    let task = this.buffers.get(url)
+    if (!task) {
+      task = fetch(url).then(r => r.arrayBuffer()).then(data => ctx.decodeAudioData(data)).catch(() => null)
+      this.buffers.set(url, task)
     }
+    return task
   }
 
-  play(id: SoundId): void {
+  private playClip(url: string | null, fallback?: SoundId): void {
     const ctx = this.ctx
     const out = this.sfxGain
     if (!ctx || !out) return
-    const url = SOUND_URLS[id]
-    if (url) {
-      const buf = this.buffers.get(url)
-      if (buf instanceof AudioBuffer) {
+    const now = ctx.currentTime
+    const task = url ? this.load(url) : Promise.resolve(null)
+    void task.then(buf => {
+      if (ctx.currentTime - now > .45) return
+      if (buf) {
         const src = ctx.createBufferSource()
         src.buffer = buf
         src.connect(out)
         src.start()
-        return
-      }
+      } else if (fallback && this.volumes.synthFallback) this.blip(BLIPS[fallback])
+    })
+  }
+
+  play(id: SoundId): void { this.playClip(SOUND_URLS[id] ?? null, id) }
+
+  call(id: Call): void { this.playClip(findFile(id)) }
+
+  selectFighter(id: string): void {
+    this.playClip(findFile(id + '-select') ?? SOUND_URLS['ui-confirm'] ?? null, 'ui-confirm')
+  }
+
+  prepareFighter(id: string): void {
+    for (const action of Object.values(moves)) {
+      const url = findFile(id + '-' + action)
+      if (url) void this.load(url)
     }
-    if (this.volumes.synthFallback) this.blip(BLIPS[id])
+  }
+
+  prepareMusic(id: MusicId): void { void this.loadMusic(id) }
+
+  stopVoice(): void {
+    this.voiceSerial++
+    const t = this.ctx?.currentTime ?? 0
+    const previous = this.voice
+    this.voice = null
+    if (previous) {
+      previous.gain.gain.setTargetAtTime(0, t, .012)
+      previous.source.stop(t + .06)
+    }
+    this.duck?.gain.setTargetAtTime(1, t, .15)
+  }
+
+  /** One voice at a time. A super can interrupt a jab, while contact sounds
+   * remain independent so even fast combos have a distinct hit on every beat. */
+  playAttack(id: string, sound: SoundId): void {
+    const ctx = this.ctx
+    const out = this.sfxGain
+    if (!ctx || !out || !this.volumes.sfx) return
+    const url = fighterClip(id, sound)
+    if (!url) return this.play(sound)
+    const rank = sound === 'special-charge' ? 3 : sound === 'whiff-heavy' ? 2 : 1
+    if (this.voice && (this.voice.rank > rank || (rank < 3 && this.voice.url === url))) {
+      return this.play(sound === 'whiff-heavy' ? 'whiff-light' : sound)
+    }
+    const token = ++this.voiceSerial
+    const now = ctx.currentTime
+    void this.load(url).then(buffer => {
+      if (token !== this.voiceSerial || ctx.currentTime - now > .6) return
+      if (!buffer) return this.play(sound)
+      this.stopVoice()
+      const source = ctx.createBufferSource()
+      const gain = ctx.createGain()
+      source.buffer = buffer
+      source.connect(gain)
+      gain.connect(out)
+      this.voice = { source, gain, rank, url }
+      if (rank > 1) this.duck?.gain.setTargetAtTime(.42, ctx.currentTime, .05)
+      source.onended = () => {
+        if (this.voice?.source !== source) return
+        this.voice = null
+        this.duck?.gain.setTargetAtTime(1, ctx.currentTime, .18)
+      }
+      source.start()
+    })
   }
 
   private blip(b: Blip): void {
@@ -235,6 +312,11 @@ export class AudioManager {
     if (!url || !ctx) return Promise.resolve(null)
     let p = this.musicBuffers.get(id)
     if (!p) {
+      // A decoded stereo loop can exceed 40 MB. Keep just two recent tracks.
+      if (this.musicBuffers.size >= 2) {
+        const oldest = this.musicBuffers.keys().next().value
+        if (oldest) this.musicBuffers.delete(oldest)
+      }
       p = fetch(url)
         .then((r) => r.arrayBuffer())
         .then((data) => ctx.decodeAudioData(data))

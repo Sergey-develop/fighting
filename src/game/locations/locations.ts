@@ -35,12 +35,14 @@ export const LOCATIONS: readonly LocationDefinition[] = [
   { id: 'zavidovo', name: 'Завидово' },
   { id: 'vdnh', name: 'ВДНХ' },
   { id: 'red-square', name: 'Красная площадь' },
+  { id: 'safisa', name: 'Сафиса' },
+  { id: 'boss-stage', name: 'Арена Босса' },
 ].map((l) => ({ ...l, image: sceneImage(l.name) }))
 
 /** Any background in /scene, used for menus when no location matches by name. */
 const FALLBACK_SCENE: string | null = Object.keys(sceneFiles).sort().map((k) => sceneFiles[k] ?? '')[0] ?? null
 
-export const DEFAULT_LOCATION_ID: string = LOCATIONS.find((l) => l.image)?.id ?? 'zavidovo'
+export const DEFAULT_LOCATION_ID = 'zavidovo'
 
 export function getLocation(id: string): LocationDefinition | undefined {
   return LOCATIONS.find((l) => l.id === id)
