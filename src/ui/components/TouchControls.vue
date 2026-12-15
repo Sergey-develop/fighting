@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
 
 .pause-btn {
   position: absolute;
-  top: 9cqw;
+  top: 11cqw;
   left: 50%;
   transform: translateX(-50%);
   width: 5cqw;

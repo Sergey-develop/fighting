@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { fighterAssetUrl } from '@/game/assets/atlas'
+import { fighterAssetUrl, loadAtlas } from '@/game/assets/atlas'
 import type { HudBridge, HudFighter, HudSnapshot, PortraitMood } from '@/game/bridge/hud-bridge'
 import { PLAYER_SLOTS, type PlayerSlot } from '@/game/core/types'
 import { getFighter } from '@/game/fighters/registry'
 import PixelNumber from './PixelNumber.vue'
+import HealthFrame from './HealthFrame.vue'
 
 const props = defineProps<{
   bridge: HudBridge
@@ -21,6 +22,7 @@ interface SideRefs {
   hpTrail: HTMLElement | null
   energy: HTMLElement | null
   portrait: HTMLImageElement | null
+  bust: HTMLCanvasElement | null
   combo: HTMLElement | null
   comboName: HTMLElement | null
   callout: HTMLElement | null
@@ -33,6 +35,7 @@ function blankRefs(): SideRefs {
     hpTrail: null,
     energy: null,
     portrait: null,
+    bust: null,
     combo: null,
     comboName: null,
     callout: null,
@@ -90,6 +93,20 @@ let lastPhaseSerial = -1
 let lastRound = -1
 
 const defs = [getFighter(props.fighterIds[0]), getFighter(props.fighterIds[1])] as const
+// Reuse the already loaded arena sheet to include the shoulders in the normal portrait.
+async function prepareBust(slot: PlayerSlot) {
+  const def = defs[slot]
+  const atlas = await loadAtlas(def.assetDir)
+  const idle = def.animations.idle
+  const frame = atlas.rows[idle.row - 1]?.[idle.frames[0] ?? 0]
+  const { bust, portrait } = sides[slot]
+  const ctx = bust?.getContext('2d')
+  if (!frame || !bust || !ctx || !portrait) return
+  const crop = frame.h * (def.id === 'boss' ? .43 : .65)
+  const width = frame.w * bust.height / crop
+  ctx.drawImage(atlas.image, frame.x, frame.y, frame.w, crop, (bust.width - width) / 2, 0, width, bust.height)
+  portrait.parentElement?.classList.add('has-bust')
+}
 const portraitUrl = (slot: PlayerSlot, mood: PortraitMood): string => {
   const d = defs[slot]
   return fighterAssetUrl(d.assetDir, `portrait-${d.portraits[mood]}.webp`)
@@ -112,23 +129,29 @@ function callout(slot: PlayerSlot, text: string): void {
   el.classList.add('show')
 }
 
+// The two parallel slants take 3.8% of the well. Only travel the usable span,
+// otherwise the last sliver of health would disappear before the knockout.
+function healthOffset(fraction: number): string {
+  return `translateX(${(fraction - 1) * 96.2}%)`
+}
+
 function updateSide(slot: PlayerSlot, f: HudFighter): void {
   const r = sides[slot]
   const c = cache[slot]
-  const hp = Math.max(0, f.hp / f.maxHp)
+  const hp = Math.min(1, Math.max(0, f.hp / f.maxHp))
   if (hp !== c.hp) {
     if (hp < c.hp) c.trailDelay = 30
     c.hp = hp
-    if (r.hp) r.hp.style.transform = `scaleX(${hp})`
+    if (r.hp) r.hp.style.transform = healthOffset(hp)
   }
   // the white "damage trail" catches up after a short delay
   if (c.trail > hp) {
     if (c.trailDelay > 0) c.trailDelay--
     else c.trail = Math.max(hp, c.trail - 0.008)
-    if (r.hpTrail) r.hpTrail.style.transform = `scaleX(${c.trail})`
+    if (r.hpTrail) r.hpTrail.style.transform = healthOffset(c.trail)
   } else if (c.trail < hp) {
     c.trail = hp
-    if (r.hpTrail) r.hpTrail.style.transform = `scaleX(${hp})`
+    if (r.hpTrail) r.hpTrail.style.transform = healthOffset(hp)
   }
   const en = Math.floor((f.energy / f.energyMax) * 200) / 200
   if (en !== c.energy) {
@@ -141,6 +164,7 @@ function updateSide(slot: PlayerSlot, f: HudFighter): void {
   if (f.mood !== c.mood) {
     c.mood = f.mood
     if (r.portrait) r.portrait.src = portraitUrl(slot, f.mood)
+    r.portrait?.parentElement?.classList.toggle('reaction', f.mood !== 'normal')
   }
   if (f.wins !== c.wins) {
     c.wins = f.wins
@@ -249,6 +273,7 @@ function update(s: HudSnapshot): void {
 let unsubscribe: (() => void) | null = null
 onMounted(() => {
   unsubscribe = props.bridge.subscribe(update)
+  for (const slot of PLAYER_SLOTS) void prepareBust(slot).catch(() => { /* Keep the fallback portrait. */ })
 })
 onBeforeUnmount(() => unsubscribe?.())
 
@@ -258,26 +283,28 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
 <template>
   <div class="hud">
     <div v-for="slot in PLAYER_SLOTS" :key="slot" class="side" :class="slot === 0 ? 'p1' : 'p2'">
-      <div class="portrait-frame">
-        <img :ref="(el) => (sides[slot].portrait = el as HTMLImageElement | null)" :src="portraitUrl(slot, 'normal')" alt="" draggable="false" />
-      </div>
-      <div class="bars">
-        <div class="tag-row">
-          <span class="tag">{{ labels[slot] }}</span>
-          <span :ref="(el) => (sides[slot].wins = el as HTMLElement | null)" class="wins">
-            <i v-for="p in pips" :key="p" class="pip" />
-          </span>
-        </div>
+      <div class="panel-art">
+        <HealthFrame class="frame" :slot="slot" />
         <div class="hp">
           <div :ref="(el) => (sides[slot].hpTrail = el as HTMLElement | null)" class="hp-trail" />
           <div :ref="(el) => (sides[slot].hp = el as HTMLElement | null)" class="hp-fill" />
         </div>
-        <div class="name">{{ defs[slot].name }}</div>
+        <span class="tag">{{ labels[slot] }}</span>
+        <span :ref="(el) => (sides[slot].wins = el as HTMLElement | null)" class="wins">
+          <i v-for="p in pips" :key="p" class="pip" />
+        </span>
+        <div class="portrait-frame">
+          <canvas :ref="(el) => (sides[slot].bust = el as HTMLCanvasElement | null)" width="210" height="200" />
+          <img :ref="(el) => (sides[slot].portrait = el as HTMLImageElement | null)" :src="portraitUrl(slot, 'normal')" alt="" draggable="false" />
+        </div>
+        <div class="name"><span>{{ defs[slot].name }}</span></div>
+      </div>
+      <div class="meter">
         <div class="energy">
           <div :ref="(el) => (sides[slot].energy = el as HTMLElement | null)" class="energy-fill" />
-          <div class="energy-mark" :style="{ left: slot === 0 ? specialMarker(slot) : 'auto', right: slot === 1 ? specialMarker(slot) : 'auto' }" />
-          <span class="energy-label">ENERGY</span>
+          <div class="energy-mark" :style="{ left: specialMarker(slot) }" />
         </div>
+        <span class="energy-label">ENERGY</span>
       </div>
       <div :ref="(el) => (sides[slot].combo = el as HTMLElement | null)" class="combo">
         <div class="combo-hits"><span class="combo-word">COMBO x</span><PixelNumber :value="comboNums[slot]?.hits ?? 0" /></div>
@@ -289,7 +316,7 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
 
     <div class="center">
       <div class="timer" :class="{ low: timerLow }"><PixelNumber :value="timerText" /></div>
-      <div ref="roundEl" class="round">ROUND 1</div>
+      <div class="round"><span ref="roundEl">ROUND 1</span></div>
     </div>
 
     <div class="announce">
@@ -307,175 +334,210 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
 }
 .side {
   position: absolute;
-  top: 1.4cqw;
-  width: 42cqw;
-  display: flex;
-  gap: 1cqw;
-}
-.side.p1 {
-  left: 1.4cqw;
+  inset: 0 auto 0 0;
+  width: 44.01cqw;
+  --accent: #ffce12;
+  --edge: #ac5206;
+  --shine: #fff9a4;
+  --rail: #ffcd17;
+  --base: #ffad00;
 }
 .side.p2 {
-  right: 1.4cqw;
-  flex-direction: row-reverse;
+  left: auto;
+  right: 0;
+  --accent: #ff167c;
+  --edge: #8d0b4d;
+  --shine: #ffcaee;
+  --rail: #70dcff;
+  --base: #ef005b;
 }
-.portrait-frame {
-  width: 7.5cqw;
-  height: 7.5cqw;
-  flex: none;
-  background: var(--ink);
-  border: 0.35cqw solid var(--p1);
-  clip-path: polygon(15% 0, 100% 0, 100% 85%, 85% 100%, 0 100%, 0 15%);
-  overflow: hidden;
+.panel-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 470 / 112;
 }
-.p2 .portrait-frame {
-  border-color: var(--p2);
-}
-.portrait-frame img {
-  display: block;
+.frame {
+  position: absolute;
   width: 100%;
   height: 100%;
-  padding: 0.25cqw;
-  box-sizing: border-box;
+}
+.p2 .panel-art,
+.p2 .meter,
+.p2 .tag,
+.p2 .energy-label {
+  transform: scaleX(-1);
+}
+.portrait-frame {
+  position: absolute;
+  left: 11.25%;
+  top: 12.5%;
+  width: 14.95%;
+  height: 59.8%;
+  filter: drop-shadow(0 .08cqw .06cqw #060219);
+}
+.portrait-frame img, .portrait-frame canvas {
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
-.bars {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45cqw;
+.portrait-frame canvas, .has-bust:not(.reaction) img {
+  display: none;
 }
-.tag-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.portrait-frame.reaction img {
+  transform: scale(.88);
 }
-.p2 .tag-row {
-  flex-direction: row-reverse;
+.has-bust:not(.reaction) canvas {
+  display: block;
+}
+.tag, .name, .round {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 .11cqw #03010f;
 }
 .tag {
-  font-size: 0.8cqw;
-  padding: 0.35cqw 1.2cqw;
-  background: var(--ink);
-  border: 0.2cqw solid var(--p1);
-  color: var(--p1);
-}
-.p2 .tag {
-  border-color: var(--p2);
-  color: var(--p2);
+  color: var(--accent);
+  font-size: .75cqw;
+  text-shadow: 0 .11cqw #03010f, .05cqw 0 var(--accent);
+  left: 28%;
+  top: 15%;
+  width: 24%;
+  height: 18%;
 }
 .wins {
+  position: absolute;
   display: flex;
-  gap: 0.5cqw;
+  top: 13%;
+  left: 54.5%;
+  gap: 1.06cqw;
 }
 .pip {
-  width: 1.1cqw;
-  height: 1.1cqw;
-  background: var(--ink);
-  border: 0.2cqw solid rgba(255, 255, 255, 0.6);
+  width: 1.13cqw;
+  height: 1.13cqw;
+  background: linear-gradient(135deg,#242242,#0c091e 60%);
   transform: rotate(45deg);
+  box-shadow: inset .12cqw .12cqw #6b7398, inset -.1cqw -.1cqw #282844, 0 0 0 .16cqw #070519;
 }
-.p1 .pip.won {
-  background: var(--p1);
-  border-color: #fff;
-}
-.p2 .pip.won {
-  background: var(--p2);
-  border-color: #fff;
-}
-.hp,
-.energy {
-  position: relative;
-  background: var(--ink);
-  border: 0.25cqw solid var(--ink);
-  outline: 0.2cqw solid var(--p1);
-  overflow: hidden;
-}
-.p2 .hp,
-.p2 .energy {
-  outline-color: var(--p2);
+.pip.won {
+  background: linear-gradient(135deg,#fff,var(--accent) 45%,var(--edge));
+  box-shadow: 0 0 0 .16cqw #080414, 0 0 .65cqw var(--accent);
 }
 .hp {
-  height: 2cqw;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 1cqw) 100%, 0 100%);
+  /* Translate the tip inside the fixed well so its angle survives damage. */
+  position: absolute;
+  left: 30%;
+  top: 40.55%;
+  width: 65.75%;
+  height: 15.8%;
+  overflow: hidden;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 3.8% 100%);
 }
-.p2 .hp {
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 1cqw 100%);
-}
-.hp-fill,
-.hp-trail,
-.energy-fill {
+.hp-fill, .hp-trail, .energy-fill {
   position: absolute;
   inset: 0;
-  transform-origin: left center;
   will-change: transform;
 }
-.p2 .hp-fill,
-.p2 .hp-trail,
-.p2 .energy-fill {
-  transform-origin: right center;
+.hp-fill, .hp-trail {
+  clip-path: polygon(0 0, 96.2% 0, 100% 100%, 0 100%);
 }
 .hp-trail {
   background: #fff;
 }
-.p1 .hp-fill {
-  background: linear-gradient(180deg, #fff27a, var(--p1) 45%, var(--p1-deep));
-}
-.p2 .hp-fill {
-  background: linear-gradient(180deg, #ff9ccf, var(--p2) 45%, var(--p2-deep));
+.hp-fill {
+  background: linear-gradient(var(--shine), var(--accent) 20%, var(--base) 96%,var(--accent));
 }
 .name {
-  font-size: 0.85cqw;
-  color: #fff;
-  text-shadow: 0.15cqw 0.15cqw 0 var(--ink);
+  top: 69%;
+  left: 4.25%;
+  width: 35.95%;
+  height: 28.5%;
+  background: #060514;
+  clip-path: polygon(13% 0,100% 0,87% 100%,0 100%);
+  font-size: .94cqw;
+  text-transform: uppercase;
+  text-shadow: 0 .09cqw #050312;
 }
-.p2 .name {
-  text-align: right;
+.name::before, .name::after, .round::before, .round::after, .meter::before {
+  content: '';
+  position: absolute;
+  clip-path: inherit;
+}
+.name::before {
+  inset: 8% 2.5%;
+  background: linear-gradient(112deg,white 9%,var(--accent) 29%,var(--edge) 62%,var(--accent) 88%,white);
+}
+.name::after {
+  inset: 18% 6%;
+  background: linear-gradient(120deg,#17132e,#080613 68%,#29172c);
+}
+.name span, .round span {
+  position: relative;
+  z-index: 1;
+}
+.name span { transform: scaleX(.85); }
+.p2 .name span { transform: scaleX(-.85); }
+.meter {
+  position: absolute;
+  bottom: 1.55cqw;
+  --offset: 2cqw;
+  width: 25.4cqw;
+  height: 2.75cqw;
+  filter: drop-shadow(0 .12cqw .08cqw #090619);
+}
+.p1 .meter { left: var(--offset); }
+.p2 .meter { right: var(--offset); }
+.meter::before {
+  inset: 0;
+  clip-path: polygon(0 0,94% 0,100% 100%,6% 100%);
+  background: linear-gradient(115deg,#fff,var(--accent) 9%,var(--edge) 52%,var(--shine) 90%,var(--accent));
 }
 .energy {
-  height: 1cqw;
-  width: 70%;
-}
-.p2 .energy {
-  align-self: flex-end;
+  position: absolute;
+  inset: 10% 1.7%;
+  overflow: hidden;
+  clip-path: polygon(0 0,94.9% 0,100% 100%,5.1% 100%);
+  background: linear-gradient(120deg,#211f38,#050518 60%,#23223e);
 }
 .energy-fill {
-  background: repeating-linear-gradient(90deg, var(--cyan) 0 1.2cqw, #2a8fbf 1.2cqw 1.35cqw);
+  transform-origin: left center;
+  background: linear-gradient(var(--shine),var(--accent) 35%,var(--edge));
 }
 .energy-fill.charged {
-  background: repeating-linear-gradient(90deg, #fff 0 1.2cqw, var(--cyan) 1.2cqw 1.35cqw);
-  animation: glow 0.6s ease-in-out infinite alternate;
+  animation: glow .6s ease-in-out infinite alternate;
 }
 .energy-mark {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 0.2cqw;
+  inset: 0 auto 0;
+  width: .18cqw;
   background: #fff;
-  opacity: 0.8;
+  opacity: .8;
+  transform: skewX(30deg);
 }
 .energy-label {
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 0.5cqw;
-  left: 0.5cqw;
-  color: rgba(255, 255, 255, 0.75);
+  top: -.94cqw;
+  left: .95cqw;
+  font-size: .94cqw;
+  font-style: italic;
+  color: var(--shine);
+  -webkit-text-stroke: .29cqw #070516;
+  paint-order: stroke fill;
 }
-.p2 .energy-label {
-  left: auto;
-  right: 0.5cqw;
+@media (pointer: coarse) {
+  .meter { top: 8.6cqw; --offset: 19cqw; width: 19cqw; height: 1.65cqw; }
 }
 .center {
   position: absolute;
-  top: 1cqw;
+  top: 2cqw;
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
 }
 .timer {
-  /* height of the pixel digits */
-  font-size: 4.6cqw;
+  font-size: 4.65cqw;
   display: flex;
   justify-content: center;
 }
@@ -488,11 +550,22 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
   }
 }
 .round {
-  margin-top: 0.6cqw;
-  font-size: 0.7cqw;
-  padding: 0.4cqw 1.2cqw;
-  background: var(--ink);
-  border: 0.2cqw solid #4a5bd8;
+  position: relative;
+  margin-top: 1.48cqw;
+  font-size: .88cqw;
+  width: 10.4cqw;
+  height: 2cqw;
+  color: #c8d6ff;
+  background: #070519;
+  clip-path: polygon(0 0,100% 0,88% 100%,12% 100%);
+}
+.round::before {
+  inset: 7% 3%;
+  background: linear-gradient(160deg,#b9ccff,#303360,#aabcf3);
+}
+.round::after {
+  inset: 15% 5%;
+  background: linear-gradient(#262546,#080921);
 }
 .combo {
   position: absolute;
@@ -501,10 +574,10 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
   transition: opacity 0.2s ease;
 }
 .p1 .combo {
-  left: 0.5cqw;
+  left: 1.9cqw;
 }
 .p2 .combo {
-  right: 0.5cqw;
+  right: 1.9cqw;
   text-align: right;
 }
 .combo.show {
@@ -638,6 +711,7 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .energy-fill.charged { animation: none; }
   .announce-main.show,
   .callout.show,
   .combo.bump .combo-hits {
