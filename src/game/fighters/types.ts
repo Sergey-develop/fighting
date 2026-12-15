@@ -166,7 +166,8 @@ export interface FighterAnimations {
   /** there is no dedicated block art in the sheets — fighters map it onto an existing pose */
   block: LoopAnimation
   stun: LoopAnimation
-  ko: LoopAnimation
+  /** Rotate into a grounded fall for sheets without a prone pose. */
+  ko: LoopAnimation & { topple?: boolean }
   win: LoopAnimation
   intro?: LoopAnimation
 }

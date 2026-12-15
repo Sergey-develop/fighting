@@ -45,15 +45,14 @@ onBeforeUnmount(() => window.clearTimeout(startTimer))
 /** bumps per seat to replay the "locked" shake */
 const denied = reactive<[number, number]>([0, 0])
 
-/** Grid rows alternate 5 and 4 slots, like the mock-up. */
+/** Match the five slots that fit across .roster, including the last column. */
 const ROWS: number[][] = (() => {
   const rows: number[][] = []
   let start = 0
-  let size = 5
+  const size = 5
   while (start < ROSTER.length) {
     rows.push(Array.from({ length: Math.min(size, ROSTER.length - start) }, (_, k) => start + k))
     start += size
-    size = size === 5 ? 4 : 5
   }
   return rows
 })()
@@ -851,8 +850,8 @@ function clickFighter(slot: PlayerSlot, i: number): void {
   top: 36.2cqw;
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(5, 6cqw);
   justify-content: center;
   gap: 0.8cqw;
   width: calc(5 * 6cqw + 4 * 0.8cqw);

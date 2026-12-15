@@ -15,7 +15,7 @@ export default defineConfig({
   // the original multi-hundred-MB sheets in figther-*/ and materials/ are
   // sources for tools/slice_sprites.py only and must never be bundled
   server: {
-    fs: { deny: ['figther-*/**', 'materials/**'] },
+    fs: { deny: ['figther-*/**', 'materials/**', 'sheets/**'] },
   },
   test: {
     include: ['tests/**/*.test.ts'],

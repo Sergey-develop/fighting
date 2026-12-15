@@ -25,12 +25,13 @@ const SLOTS: readonly SlotSpec[] = [
     lockedPortrait: 'locked-2.webp',
   },
   { id: 'producer', name: null, profile: null, lockedPortrait: '' },
-  { id: 'locked-4', name: null, profile: null, lockedPortrait: 'locked-4.webp' },
-  { id: 'locked-5', name: null, profile: null, lockedPortrait: 'locked-5.webp' },
-  { id: 'locked-6', name: null, profile: null, lockedPortrait: 'locked-6.webp' },
-  { id: 'locked-7', name: null, profile: null, lockedPortrait: 'locked-7.webp' },
-  { id: 'locked-8', name: null, profile: null, lockedPortrait: 'locked-8.webp' },
-  { id: 'locked-9', name: null, profile: null, lockedPortrait: 'locked-9.webp' },
+  { id: 'director', name: null, profile: null, lockedPortrait: 'locked-4.webp' },
+  { id: 'host', name: null, profile: null, lockedPortrait: 'locked-5.webp' },
+  { id: 'helper', name: null, profile: null, lockedPortrait: 'locked-6.webp' },
+  { id: 'tech', name: null, profile: null, lockedPortrait: 'locked-7.webp' },
+  { id: 'client', name: null, profile: null, lockedPortrait: 'locked-8.webp' },
+  { id: 'creator', name: null, profile: null, lockedPortrait: 'locked-9.webp' },
+  { id: 'boss', name: null, profile: null, lockedPortrait: '' },
 ]
 
 export type RosterEntry =

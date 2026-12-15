@@ -35,8 +35,8 @@ export interface AppState {
   returnTo: Screen
 }
 
-const firstId = FIGHTERS[0]?.id ?? ''
-const secondId = FIGHTERS[1]?.id ?? firstId
+const firstId = FIGHTERS.find(f => f.id === 'developer')?.id ?? FIGHTERS[0]?.id ?? ''
+const secondId = FIGHTERS.find(f => f.id === 'producer')?.id ?? FIGHTERS[1]?.id ?? firstId
 
 export const app = reactive<AppState>({
   screen: 'menu',

@@ -248,7 +248,13 @@ export class FighterFx {
         tsx = 0.98
         break
       case 'KO':
-        trot = f.airborne ? -0.25 : 0
+        if (f.def.animations.ko.topple) {
+          const progress = Math.min(1, f.stateFrame / 21)
+          trot = -Math.PI * .5 * progress * progress
+          toy = -f.def.hurtboxes.down[0]!.height * 1.65 * Math.sin(-trot)
+        } else {
+          trot = f.airborne ? -0.25 : 0
+        }
         if (!f.airborne && Math.abs(f.vx) > 2 && t % 3 === 0) vfx.dust(f.x, 2, -Math.sign(f.vx))
         break
     }
@@ -264,6 +270,9 @@ export class FighterFx {
     // hit shake while frozen in hitstop
     const shaken = f.hitstop > 0 && (f.state === 'HIT' || f.state === 'BLOCK_STUN' || f.state === 'KO')
     this.ox = shaken ? (t % 2 === 0 ? 5 : -5) : 0
+    if (f.state === 'KO' && f.def.animations.ko.topple) {
+      this.ox += f.facing * 225 * Math.sin(-this.rot)
+    }
 
     // ------------------------------------------------------------- afterimages
     const fast =
