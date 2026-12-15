@@ -17,6 +17,13 @@ const clips = new Map(Object.entries(files).map(([path, url]) => [
 ]))
 function findFile(name: string): string | null { return clips.get(name) ?? null }
 
+// Each short take already contains its own quieter layer of the original effect.
+// Include one effects-only turn in the rotation to space out repeated lines.
+function specialTakes(id: string): string[] {
+  return [findFile(id + '-meme'), findFile(id + '-meme-2'), findFile(id + '-special')]
+    .filter((url): url is string => url !== null)
+}
+
 const moves = {
   'whiff-light': 'light', 'whiff-kick': 'kick', 'whiff-heavy': 'heavy', 'special-charge': 'special',
 } as const
@@ -123,6 +130,7 @@ export class AudioManager {
   private readonly buffers = new Map<string, Promise<AudioBuffer | null>>()
   private voice: { source: AudioBufferSourceNode; gain: GainNode; rank: number; url: string } | null = null
   private voiceSerial = 0
+  private readonly specialCursor = new Map<string, number>()
   private duck: GainNode | null = null
   private musicBus: GainNode | null = null
   private current: MusicTrack | null = null
@@ -214,9 +222,11 @@ export class AudioManager {
 
   prepareFighter(id: string): void {
     for (const action of Object.values(moves)) {
+      if (action === 'special') continue
       const url = findFile(id + '-' + action)
       if (url) void this.load(url)
     }
+    for (const url of specialTakes(id)) void this.load(url)
   }
 
   prepareMusic(id: MusicId): void { void this.loadMusic(id) }
@@ -239,7 +249,15 @@ export class AudioManager {
     const ctx = this.ctx
     const out = this.sfxGain
     if (!ctx || !out || !this.volumes.sfx) return
-    const url = fighterClip(id, sound)
+    let url = fighterClip(id, sound)
+    if (sound === 'special-charge' && this.voice?.rank !== 4) {
+      const takes = specialTakes(id)
+      const index = this.specialCursor.get(id) ?? 0
+      if (takes.length) {
+        url = takes[index] ?? url
+        this.specialCursor.set(id, (index + 1) % takes.length)
+      }
+    }
     if (!url) return this.play(sound)
     const rank = sound === 'special-charge' ? 3 : sound === 'whiff-heavy' ? 2 : 1
     if (this.voice && (this.voice.rank > rank || (rank < 3 && this.voice.url === url))) {

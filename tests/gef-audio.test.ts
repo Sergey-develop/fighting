@@ -8,6 +8,7 @@ import { LOCATIONS } from '../src/game/locations/locations'
 for (const f of FIGHTERS) {
   it('maps all attacks and the selection for ' + f.id, () => {
     expect(existsSync('audio/gef/' + f.id + '-select.mp3')).toBe(true)
+    expect(existsSync('audio/gef/' + f.id + '-meme.mp3')).toBe(true)
     const attacks = [...Object.values(f.attacks), f.special]
     for (const atk of attacks) {
       expect(fighterClip(f.id, atk.sound)).toContain(f.id + '-' + atk.kind + '.mp3')
@@ -27,7 +28,7 @@ it('ships the countdown, announcements and music for every arena', () => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('does not layer repeated lines or let a weak attack interrupt a special', async () => {
+function setupAudio() {
   const started: string[] = []
   const stopped: string[] = []
   class Context {
@@ -45,12 +46,39 @@ it('does not layer repeated lines or let a weak attack interrupt a special', asy
     async decodeAudioData(data: string) { return data }
   }
   vi.stubGlobal('window', { AudioContext: Context })
-  vi.stubGlobal('fetch', async (url: string) => ({ arrayBuffer: async () => url }))
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ arrayBuffer: async () => url })))
   const manager = new AudioManager()
   manager.setVolumes({ master: .7, music: .5, sfx: .8, synthFallback: false })
   manager.unlock()
-  manager.prepareFighter('creator')
   const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+  return { manager, started, stopped, flush }
+}
+
+it('preloads both joke takes and rotates each fighter independently of ordinary moves', async () => {
+  const { manager, started, flush } = setupAudio()
+  manager.prepareFighter('host')
+  manager.prepareFighter('producer')
+  const requests = vi.mocked(fetch).mock.calls.map(([url]) => String(url).split('/').pop())
+  for (const id of ['host', 'producer']) {
+    expect(requests).toEqual(expect.arrayContaining([id + '-meme.mp3', id + '-meme-2.mp3', id + '-special.mp3']))
+  }
+  for (const id of ['host', 'producer', 'host', 'producer', 'host', 'host']) {
+    manager.playAttack(id, 'special-charge')
+    await flush()
+    manager.stopVoice()
+    manager.playAttack(id, 'whiff-kick')
+    await flush()
+  }
+  expect(started.filter((_, i) => i % 2 === 0).map(url => url.split('/').pop())).toEqual([
+    'host-meme.mp3', 'producer-meme.mp3', 'host-meme-2.mp3', 'producer-meme-2.mp3', 'host-special.mp3', 'host-meme.mp3',
+  ])
+  expect(started.filter((_, i) => i % 2 === 1).every(url => url.endsWith('-kick.mp3'))).toBe(true)
+  expect(vi.mocked(fetch).mock.calls).toHaveLength(requests.length)
+})
+
+it('does not layer repeated lines or let a weak attack interrupt a special', async () => {
+  const { manager, started, stopped, flush } = setupAudio()
+  manager.prepareFighter('creator')
   manager.playAttack('creator', 'whiff-heavy')
   await flush()
   manager.playAttack('creator', 'whiff-heavy')
@@ -59,7 +87,7 @@ it('does not layer repeated lines or let a weak attack interrupt a special', asy
   manager.playAttack('creator', 'whiff-heavy')
   manager.play('hit-special')
   await flush()
-  expect(started.map(url => url.split('/').pop())).toEqual(['creator-heavy.mp3', 'creator-special.mp3', 'hit-special.mp3'])
+  expect(started.map(url => url.split('/').pop())).toEqual(['creator-heavy.mp3', 'creator-meme.mp3', 'hit-special.mp3'])
   expect(stopped).toHaveLength(1)
   manager.stopVoice()
   expect(stopped).toHaveLength(2)
