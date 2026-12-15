@@ -1,13 +1,13 @@
-import { fighterAssetUrl, type SpriteAtlas } from '../assets/atlas'
+import type { SpriteAtlas } from '../assets/atlas'
 import { drawCharge, drawCutIn, drawImpact } from './super-art'
 import { BREAK_TICK, END_TICK, type Fatality } from '../rounds/fatality'
-import { drawFinalBurst, drawFinalTitle, drawTiles } from './fatality'
+import { drawFinalBurst, drawFinalTitle, drawTiles, prepareFatality, type FinaleArt } from './fatality'
 import { attackRect } from '../combat/flight'
 import { drawFlight } from './skill-flight'
 import { COMBAT_CONFIG } from '../core/config'
 import { createRect, type Rect } from '../core/types'
 import { createSpriteSelection, selectSprite, type SpriteSelection } from '../combat/animation'
-import type { AnimationEffect } from '../fighters/types'
+import type { AnimationEffect, FighterDefinition } from '../fighters/types'
 import { isAttackState, type Fighter } from '../combat/fighter'
 import type { VfxSystem } from '../vfx/vfx'
 import { BOLT_COUNT, BOLT_POINTS, GHOST_MAX_LIFE, type FighterFx } from './fighter-fx'
@@ -31,7 +31,7 @@ export class Renderer {
   private sceneImage: HTMLImageElement | null = null
   private readonly sel: [SpriteSelection, SpriteSelection] = [createSpriteSelection(), createSpriteSelection()]
   private readonly rect: Rect = createRect()
-  private readonly faces = new Map<string, HTMLImageElement>()
+  private readonly art: [FinaleArt, FinaleArt]
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   options: RenderOptions = { showHitboxes: false }
 
@@ -40,7 +40,13 @@ export class Renderer {
     private readonly atlases: readonly [SpriteAtlas, SpriteAtlas],
     /** arena background; null = plain gradient in the mock-ups' palette */
     stageImage: string | null,
+    defs: readonly [FighterDefinition, FighterDefinition],
   ) {
+    this.art = [prepareFatality(defs[0]), prepareFatality(defs[1])]
+    for (const def of defs) {
+      const effect = def.special.animation.effect
+      if (effect) this.glowSprite(effect.color)
+    }
     canvas.width = ARENA.width
     canvas.height = ARENA.height
     const ctx = canvas.getContext('2d', { alpha: false })
@@ -113,16 +119,11 @@ export class Renderer {
     const hero = finale?.winner === 1 ? b : a
     const target = hero === a ? b : a
     const broken = finale && finale.age >= BREAK_TICK
+    // Interpolate the overlay at display refresh, even during 0.35x KO slow motion.
+    const age = finale ? finale.age + Math.min(.99999, alpha) : 0
     if (finale) {
-      const shade = Math.min(1, (finale.age + 1) / 8, (END_TICK - finale.age) / 12)
+      const shade = Math.min(1, (age + 1) / 8, (END_TICK - age) / 12)
       dim = Math.max(dim, shade * 1.55)
-    }
-    for (const f of fighters) {
-      if (!this.faces.has(f.def.id)) {
-        const face = new Image()
-        face.src = fighterAssetUrl(f.def.assetDir, `face-${f.def.portraits.select}.webp`)
-        this.faces.set(f.def.id, face)
-      }
     }
     if (!this.reducedMotion) {
       // Centre the punch-in on the duel. Ease it out before either player reaches the edge.
@@ -148,7 +149,7 @@ export class Renderer {
 
     // Keep airborne fighters and the HUD in front of the cut-in.
     const lead = fx[1].specialAge && (!fx[0].specialAge || fx[1].specialAge < fx[0].specialAge) ? b : a
-    const face = this.faces.get(lead.def.id)
+    const face = this.art[lead.slot].face
     const panel = !finale && face && !this.reducedMotion && fx[lead.slot].specialAge > 0
     const overhead = a.y > 48 || b.y > 48
     if (panel && overhead) {
@@ -177,7 +178,7 @@ export class Renderer {
           ctx.translate(this.screenX(target, alpha) + motion.ox, this.screenY(target, alpha) + motion.oy)
           ctx.rotate(motion.rot * target.facing)
           ctx.scale(target.facing * scale * motion.sx, scale * motion.sy)
-          drawTiles(ctx, atlas.image, pose, finale.age, hero.def.special.vfxColor ?? '#ffcd31')
+          drawTiles(ctx, atlas.image, pose, age, hero.def.special.vfxColor ?? '#ffcd31')
           ctx.restore()
         }
       }
@@ -195,7 +196,7 @@ export class Renderer {
       const hit = fx[f.slot].impact
       if (hit) drawImpact(ctx, f, hit, this.glowSprite(hit.color))
     }
-    if (finale) drawFinalBurst(ctx, finale, hero, target, this.reducedMotion)
+    if (finale) drawFinalBurst(ctx, age, hero, target, this.reducedMotion, this.art[hero.slot])
     if (this.options.showHitboxes) for (const f of fighters) this.drawBoxes(f)
     ctx.restore()
 
@@ -206,7 +207,7 @@ export class Renderer {
       ctx.globalAlpha = 1
     }
     if (panel && !overhead) drawCutIn(ctx, lead, fx[lead.slot].specialAge, face)
-    if (finale) drawFinalTitle(ctx, finale, hero, this.reducedMotion)
+    if (finale) drawFinalTitle(ctx, age, hero, this.reducedMotion, this.art[hero.slot])
   }
 
   private screenX(f: Fighter, alpha: number): number {

@@ -30,7 +30,7 @@ function play(id: string, slot: PlayerSlot, kind: 'special' | 'light', wins: num
     match.step()
     for (let i = 0; i < events.length; i++) {
       const e = events.at(i)
-      if (e.type === 'ko') return { scene: Fatality.fromKO(e, match.decisiveKO), match }
+      if (e.type === 'ko') return { scene: Fatality.fromKO(e, match.decisiveKO, fighters), match, fighters }
     }
   }
   throw new Error('KO did not occur')
@@ -54,6 +54,16 @@ for (const def of FIGHTERS) {
     }
   })
 }
+
+it('shortens hitstop only after a decisive special, without shortening the scene', () => {
+  const decisive = play('developer', 0, 'special', 1)
+  expect(decisive.fighters.map(f => f.hitstop)).toEqual([3, 3])
+  expect(decisive.match.phaseFrame).toBe(0)
+  const early = play('developer', 0, 'special', 0)
+  expect(early.fighters.map(f => f.hitstop)).toEqual([14, 14])
+  const normal = play('developer', 0, 'light', 1)
+  expect(normal.fighters.map(f => f.hitstop)).toEqual([5, 5])
+})
 
 it('keeps early special KOs and ordinary match-winning blows as normal KOs', () => {
   expect(play('host', 0, 'special', 0).scene).toBeNull()

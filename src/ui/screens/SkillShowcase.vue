@@ -56,7 +56,7 @@ watch([hero, move, canvas, finale], async ([def, attack, surface, showFinale], _
   try {
     const atlases = await Promise.all([loadAtlas(def.assetDir), loadAtlas(other.assetDir)] as const)
     if (disposed) return
-    const render = new Renderer(surface, atlases, locationImage('red-square'))
+    const render = new Renderer(surface, atlases, locationImage('red-square'), [def, other])
     const a = new Fighter(def, 0)
     const b = new Fighter(other, 1)
     const fighters = [a, b] as const
@@ -98,7 +98,7 @@ watch([hero, move, canvas, finale], async ([def, attack, surface, showFinale], _
         const e = events.at(i)
         if (e.type === 'hit') fx[0].onHit(a, e, vfx)
         if (e.type === 'ko') {
-          finisher = Fatality.fromKO(e, 0)
+          finisher = Fatality.fromKO(e, 0, fighters)
           combat.controlEnabled = false
           vfx.ko()
         }
@@ -125,7 +125,7 @@ watch([hero, move, canvas, finale], async ([def, attack, surface, showFinale], _
           if (frame.value >= end) reset()
           step(!document.hidden)
         }
-        render.render(fighters, vfx, 1, fx, dim, finisher)
+        render.render(fighters, vfx, Math.min(1, elapsed / interval()), fx, dim, finisher)
       }
       last = now
       raf = requestAnimationFrame(draw)

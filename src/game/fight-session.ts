@@ -119,7 +119,7 @@ export class FightSession {
       roundTimeSeconds: setup.roundTimeSeconds,
       roundsToWin: COMBAT_CONFIG.rounds.roundsToWin,
     })
-    this.renderer = new Renderer(canvas, atlases, setup.stageImage)
+    this.renderer = new Renderer(canvas, atlases, setup.stageImage, [a.def, b.def])
     this.renderer.options.showHitboxes = setup.showHitboxes
     this.ai = setup.mode === 'ai' ? new AiController(b, a) : null
     const online = setup.online
@@ -372,7 +372,7 @@ export class FightSession {
           this.vfx.block(e.x, e.y)
           break
         case 'ko': {
-          this.fatality = Fatality.fromKO(e, this.match.decisiveKO)
+          this.fatality = Fatality.fromKO(e, this.match.decisiveKO, this.fighters)
           if (!this.fatality) {
             audioManager.play('ko')
             if (attacker.def.id === 'boss') audioManager.call('boss-rain')

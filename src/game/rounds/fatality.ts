@@ -1,4 +1,5 @@
 import type { GameEvent } from '../core/events'
+import type { Fighter } from '../combat/fighter'
 import type { PlayerSlot } from '../core/types'
 import { COMBAT_CONFIG } from '../core/config'
 
@@ -11,8 +12,11 @@ export class Fatality {
 
   private constructor(readonly winner: PlayerSlot) {}
 
-  static fromKO(event: GameEvent, decisiveWinner: PlayerSlot | null): Fatality | null {
+  static fromKO(event: GameEvent, decisiveWinner: PlayerSlot | null, fighters: readonly [Fighter, Fighter]): Fatality | null {
     if (event.type !== 'ko' || event.impact !== 'special' || event.slot !== decisiveWinner) return null
+    // At 0.35x the usual 14-tick hitstop would hold both sprites still for 667 ms.
+    // Only trim the pause once the result is locked, leaving the KO clock intact.
+    for (const f of fighters) f.hitstop = Math.min(f.hitstop, 3)
     return new Fatality(event.slot)
   }
 
