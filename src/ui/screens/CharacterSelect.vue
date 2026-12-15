@@ -1197,7 +1197,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
 
 /* new fighter in the big window: flies in with a flash */
 .hero-sprite {
-  animation: hero-in 0.34s cubic-bezier(0.2, 1.4, 0.4, 1);
+  animation: hero-in 0.15s cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 .left .hero-sprite {
   --from: -12%;
@@ -1291,13 +1291,8 @@ function clickFighter(slot: PlayerSlot, i: number): void {
 }
 @keyframes hero-in {
   0% {
-    opacity: 0;
-    transform: translateX(var(--from)) scale(0.88);
-    filter: brightness(3);
-  }
-  60% {
-    opacity: 1;
-    filter: brightness(1.4);
+    transform: translateX(var(--from)) scale(0.96);
+    filter: brightness(1.25);
   }
   100% {
     transform: none;

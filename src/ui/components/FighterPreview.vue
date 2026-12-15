@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { loadAtlas, type SpriteAtlas } from '@/game/assets/atlas'
+import { fighterAssetUrl, loadAtlas, type SpriteAtlas } from '@/game/assets/atlas'
+import { loadPreview } from '@/game/assets/preview'
 import { getFighter } from '@/game/fighters/registry'
 import type { LoopAnimation } from '@/game/fighters/types'
 
@@ -13,29 +14,51 @@ const props = defineProps<{
 }>()
 
 const canvas = ref<HTMLCanvasElement | null>(null)
+const fallback = ref('')
 let atlas: SpriteAtlas | null = null
+let activePose: 'idle' | 'win' | 'intro' = 'idle'
+let activeId = ''
 let raf = 0
 let start = 0
 let loadToken = 0
 
-async function loadFor(id: string): Promise<void> {
+async function loadFor(id: string, pose: typeof activePose): Promise<void> {
   const token = ++loadToken
   const def = getFighter(id)
-  const a = await loadAtlas(def.assetDir)
-  if (token === loadToken) {
-    atlas = a
-    start = performance.now()
+  if (activeId !== id) {
+    activeId = id
+    atlas = null
+    fallback.value = fighterAssetUrl(def.assetDir, 'face-' + def.portraits.select + '.webp')
   }
+  function show(a: SpriteAtlas, next: typeof activePose) {
+    if (token !== loadToken) return
+    atlas = a
+    activePose = next
+    start = performance.now()
+    paint(start)
+    fallback.value = ''
+  }
+  if (pose !== 'idle' && !atlas) {
+    void loadPreview(def).then(a => { if (!atlas) show(a, 'idle') }).catch(() => {})
+  }
+  try {
+    const a = pose === 'idle' ? await loadPreview(def).catch(() => loadAtlas(def.assetDir)) : await loadAtlas(def.assetDir)
+    show(a, pose)
+  } catch { /* Keep the matching portrait or stance if the connection drops. */ }
 }
 
 function draw(now: number): void {
   raf = requestAnimationFrame(draw)
+  paint(now)
+}
+
+function paint(now: number): void {
   const c = canvas.value
   const ctx = c?.getContext('2d')
   if (!c || !ctx || !atlas) return
   const def = getFighter(props.fighterId)
-  const anim: LoopAnimation = (props.pose === 'intro' ? def.animations.intro : def.animations[props.pose]) ?? def.animations.idle
-  const tick = Math.floor(((now - start) / 1000) * 60)
+  const anim: LoopAnimation = def.animations[activePose] ?? def.animations.idle
+  const tick = Math.max(0, Math.floor(((now - start) / 1000) * 60))
   const n = anim.frames.length
   let i = Math.floor(tick / anim.ticksPerFrame)
   // non-looping poses hold the last frame for a moment, then restart
@@ -52,25 +75,33 @@ function draw(now: number): void {
 }
 
 watch(
-  () => props.fighterId,
-  (id) => void loadFor(id),
+  [() => props.fighterId, () => props.pose],
+  ([id, pose]) => void loadFor(id, pose),
 )
 
 onMounted(() => {
-  void loadFor(props.fighterId)
+  void loadFor(props.fighterId, props.pose)
   raf = requestAnimationFrame(draw)
 })
-onBeforeUnmount(() => cancelAnimationFrame(raf))
+onBeforeUnmount(() => {
+  loadToken++
+  cancelAnimationFrame(raf)
+})
 </script>
 
 <template>
-  <canvas ref="canvas" class="preview" width="560" height="620" />
+  <div class="preview">
+    <img v-if="fallback" :src="fallback" alt="" draggable="false" />
+    <canvas v-show="!fallback" ref="canvas" width="560" height="620" />
+  </div>
 </template>
 
 <style scoped>
-.preview {
+.preview, canvas, img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
+img { object-fit: scale-down; }
 </style>

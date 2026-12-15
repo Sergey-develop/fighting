@@ -96,7 +96,7 @@ export function accent(ctx: CanvasRenderingContext2D, style: EffectStyle, color:
   }
 }
 
-function stream(ctx: CanvasRenderingContext2D, e: AnimationEffect, span: number, time: number): void {
+function stream(ctx: CanvasRenderingContext2D, e: AnimationEffect, span: number, time: number, icon?: HTMLCanvasElement): void {
   const sound = e.style === 'sound'
   const electric = e.style === 'lightning'
   if (span < 18 || e.style === 'money') return
@@ -125,7 +125,8 @@ function stream(ctx: CanvasRenderingContext2D, e: AnimationEffect, span: number,
       ctx.rotate(Math.sin(i * 3.8 + time * .24) * .75)
       const scale = .43 + u * .85
       ctx.scale(scale, scale)
-      accent(ctx, e.style, e.color)
+      if (icon) ctx.drawImage(icon, -32, -32, 64, 64)
+      else accent(ctx, e.style, e.color)
     }
     ctx.restore()
   }
@@ -136,7 +137,7 @@ function stream(ctx: CanvasRenderingContext2D, e: AnimationEffect, span: number,
 export function drawFlight(
   ctx: CanvasRenderingContext2D, image: HTMLImageElement, frame: AtlasFrame,
   f: Fighter, atk: AttackDefinition, e: AnimationEffect, cut: number,
-  time: number, fade: number, glow: HTMLCanvasElement,
+  time: number, fade: number, glow: HTMLCanvasElement, icon?: HTMLCanvasElement,
 ): void {
   const width = frame.w - cut
   if (width <= 0 || fade <= 0) return
@@ -217,7 +218,7 @@ export function drawFlight(
       ctx.drawImage(image, frame.x + cut, frame.y, width, frame.h, 0, y, width, frame.h)
     }
     ctx.restore()
-    stream(ctx, e, span, time)
+    stream(ctx, e, span, time, icon)
     ctx.globalCompositeOperation = 'lighter'
     const sweep = (time % 12) / 12
     const intensity = ctx.globalAlpha

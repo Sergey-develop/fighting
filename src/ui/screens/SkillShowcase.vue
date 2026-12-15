@@ -14,10 +14,13 @@ import { locationImage } from '@/game/locations/locations'
 import { FighterFx } from '@/game/render/fighter-fx'
 import { Renderer } from '@/game/render/renderer'
 import { VfxSystem } from '@/game/vfx/vfx'
+import FighterPreview from '../components/FighterPreview.vue'
 
 const roster = ROSTER.flatMap(r => r.kind === 'fighter' ? [r.fighter] : [])
 const selected = ref(0)
 const hero = computed(() => roster[selected.value]!)
+const rival = computed(() => getFighter(hero.value.id === 'host' ? 'helper' : 'host'))
+const loading = ref(true)
 const special = ref(true)
 const finale = ref(new URLSearchParams(location.search).has('fatality'))
 function toggleFinale() {
@@ -32,6 +35,19 @@ const paused = ref(false)
 const failed = ref(false)
 const frame = ref(0)
 const end = 126
+let hoverTimer = 0
+function clearHover() { window.clearTimeout(hoverTimer) }
+
+// Wait for the pointer to settle so sweeping across the roster stays cheap.
+function warmMove(index: number) {
+  clearHover()
+  const fighter = roster[index]
+  if (!fighter || index === selected.value) return
+  hoverTimer = window.setTimeout(() => {
+    void loadAtlas(fighter.assetDir).catch(() => {})
+  }, 100)
+}
+
 let seek: ((frame: number) => void) | null = null
 watch(paused, (value) => { if (value) audioManager.stopVoice() }, { flush: 'sync' })
 function onVisibilityChange() {
@@ -51,8 +67,9 @@ watch([hero, move, canvas, finale], async ([def, attack, surface, showFinale], _
     seek = null
   })
   failed.value = false
+  loading.value = true
   audioManager.prepareFighter(def.id)
-  const other = getFighter(def.id === 'host' ? 'helper' : 'host')
+  const other = rival.value
   try {
     const atlases = await Promise.all([loadAtlas(def.assetDir), loadAtlas(other.assetDir)] as const)
     if (disposed) return
@@ -109,6 +126,8 @@ watch([hero, move, canvas, finale], async ([def, attack, surface, showFinale], _
     }
     const interval = () => finisher && finisher.age < END_TICK ? TICK_MS / COMBAT_CONFIG.rounds.koTimeScale : TICK_MS
     reset()
+    render.render(fighters, vfx, 1, fx, dim)
+    loading.value = false
     let last = performance.now()
     let elapsed = 0
     seek = (target) => {
@@ -149,6 +168,7 @@ function onKey(e: KeyboardEvent) {
 window.addEventListener('keydown', onKey)
 document.addEventListener('visibilitychange', onVisibilityChange)
 onBeforeUnmount(() => {
+  clearHover()
   document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('keydown', onKey)
   seek = null
@@ -157,11 +177,16 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="screen showcase">
-    <canvas ref="canvas" :aria-label="move.name" />
+    <canvas v-show="!loading" ref="canvas" :aria-label="move.name" />
+    <div v-if="loading" class="stances" :aria-busy="!failed">
+      <FighterPreview :fighter-id="hero.id" pose="idle" />
+      <FighterPreview :fighter-id="rival.id" pose="idle" flip />
+    </div>
     <header>
       <a href="./">◀ В игру</a>
       <div class="portraits">
         <button v-for="(f,i) in roster" :key="f.id" :aria-label="f.name" :title="f.name"
+          @pointerenter="warmMove(i)" @pointerleave="clearHover" @focus="warmMove(i)" @blur="clearHover"
           :aria-pressed="i === selected" @click="selected = i">
           <img :src="fighterAssetUrl(f.assetDir, 'face-' + f.portraits.select + '.webp')" alt="" />
         </button>
@@ -182,6 +207,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stances { position: absolute; inset: 39% 9% 11%; display: flex; justify-content: space-between; }
+.stances > div { width: 33%; }
 header, footer {
   position: absolute; left: 0; right: 0; display: flex; align-items: center;
   justify-content: space-between; gap: 1.3cqw; padding: 1.1cqw 2cqw;

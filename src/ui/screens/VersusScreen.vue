@@ -5,7 +5,7 @@ import { arenaMusic } from '@/game/audio/sounds'
 import { PLAYER_SLOTS } from '@/game/core/types'
 import { getFighter } from '@/game/fighters/registry'
 import { hasMenu } from '@/game/input/actions'
-import { prepareFatality } from '@/game/render/fatality'
+import { prepareFighterArt } from '@/game/render/fight-art'
 import FighterPreview from '../components/FighterPreview.vue'
 import PixelNumber from '../components/PixelNumber.vue'
 import { net } from '@/game/net/connection'
@@ -50,7 +50,7 @@ function tick(n: number): void {
 onMounted(() => {
   for (const def of defs) {
     audioManager.prepareFighter(def.id)
-    prepareFatality(def)
+    prepareFighterArt(def)
   }
   audioManager.playMusic('vs', { loop: false })
   audioManager.prepareMusic(arenaMusic(app.location))

@@ -1,7 +1,8 @@
 import type { SpriteAtlas } from '../assets/atlas'
 import { drawCharge, drawCutIn, drawImpact } from './super-art'
 import { BREAK_TICK, END_TICK, type Fatality } from '../rounds/fatality'
-import { drawFinalBurst, drawFinalTitle, drawTiles, prepareFatality, type FinaleArt } from './fatality'
+import { drawFinalBurst, drawFinalTitle, drawTiles } from './fatality'
+import { glowSprite, prepareFighterArt, type FighterArt } from './fight-art'
 import { attackRect } from '../combat/flight'
 import { drawFlight } from './skill-flight'
 import { COMBAT_CONFIG } from '../core/config'
@@ -31,7 +32,7 @@ export class Renderer {
   private sceneImage: HTMLImageElement | null = null
   private readonly sel: [SpriteSelection, SpriteSelection] = [createSpriteSelection(), createSpriteSelection()]
   private readonly rect: Rect = createRect()
-  private readonly art: [FinaleArt, FinaleArt]
+  private readonly art: [FighterArt, FighterArt]
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   options: RenderOptions = { showHitboxes: false }
 
@@ -42,11 +43,7 @@ export class Renderer {
     stageImage: string | null,
     defs: readonly [FighterDefinition, FighterDefinition],
   ) {
-    this.art = [prepareFatality(defs[0]), prepareFatality(defs[1])]
-    for (const def of defs) {
-      const effect = def.special.animation.effect
-      if (effect) this.glowSprite(effect.color)
-    }
+    this.art = [prepareFighterArt(defs[0]), prepareFighterArt(defs[1])]
     canvas.width = ARENA.width
     canvas.height = ARENA.height
     const ctx = canvas.getContext('2d', { alpha: false })
@@ -155,13 +152,13 @@ export class Renderer {
     if (panel && overhead) {
       ctx.save()
       ctx.resetTransform()
-      drawCutIn(ctx, lead, fx[lead.slot].specialAge, face)
+      drawCutIn(ctx, lead, fx[lead.slot].specialAge, face, this.art[lead.slot].nameArt)
       ctx.restore()
     }
     for (const f of fighters) if (!broken || f !== target) this.drawShadow(f, alpha)
     for (const f of fighters) {
       const e = f.attack?.animation.effect
-      if (e?.flight) drawCharge(ctx, f, fx[f.slot].time, this.glowSprite(e.color))
+      if (e?.flight) drawCharge(ctx, f, fx[f.slot].time, glowSprite(e.color))
     }
     for (const f of fighters) if (!broken || f !== target) this.drawGhosts(f, fx[f.slot])
     // attacker on top
@@ -194,7 +191,7 @@ export class Renderer {
     this.drawParticles(vfx)
     for (const f of fighters) {
       const hit = fx[f.slot].impact
-      if (hit) drawImpact(ctx, f, hit, this.glowSprite(hit.color))
+      if (hit) drawImpact(ctx, f, hit, glowSprite(hit.color), this.art[f.slot].icons.get(hit.style))
     }
     if (finale) drawFinalBurst(ctx, age, hero, target, this.reducedMotion, this.art[hero.slot])
     if (this.options.showHitboxes) for (const f of fighters) this.drawBoxes(f)
@@ -206,7 +203,7 @@ export class Renderer {
       ctx.fillRect(0, 0, ARENA.width, ARENA.height)
       ctx.globalAlpha = 1
     }
-    if (panel && !overhead) drawCutIn(ctx, lead, fx[lead.slot].specialAge, face)
+    if (panel && !overhead) drawCutIn(ctx, lead, fx[lead.slot].specialAge, face, this.art[lead.slot].nameArt)
     if (finale) drawFinalTitle(ctx, age, hero, this.reducedMotion, this.art[hero.slot])
   }
 
@@ -257,29 +254,6 @@ export class Renderer {
     ctx.globalAlpha = 1
   }
 
-  /** Cached soft glow sprites, one per colour (no gradients built per frame). */
-  private readonly glows = new Map<string, HTMLCanvasElement>()
-
-  private glowSprite(color: string): HTMLCanvasElement {
-    let c = this.glows.get(color)
-    if (!c) {
-      c = document.createElement('canvas')
-      c.width = c.height = 256
-      const g = c.getContext('2d')
-      if (g) {
-        const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128)
-        grad.addColorStop(0, color)
-        grad.addColorStop(0.35, color)
-        grad.addColorStop(1, 'rgba(0,0,0,0)')
-        g.globalAlpha = 0.9
-        g.fillStyle = grad
-        g.fillRect(0, 0, 256, 256)
-      }
-      this.glows.set(color, c)
-    }
-    return c
-  }
-
   private drawAura(x: number, y: number, fx: FighterFx): void {
     const ctx = this.ctx
     const pulse = 1 + 0.06 * Math.sin(fx.time / 3)
@@ -288,7 +262,7 @@ export class Renderer {
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
     ctx.globalAlpha = Math.min(1, fx.aura) * 0.55
-    ctx.drawImage(this.glowSprite(fx.auraColor), x - w / 2, y - 200 - h / 2, w, h)
+    ctx.drawImage(glowSprite(fx.auraColor), x - w / 2, y - 200 - h / 2, w, h)
     ctx.restore()
   }
 
@@ -331,7 +305,7 @@ export class Renderer {
     if (effect?.flight && fxSel && f.attack) {
       const cut = Math.min(fr.w, Math.round(ax + effect.splitX))
       ctx.drawImage(atlas.image, fr.x, fr.y, cut, fr.h, -ax, -ay, cut, fr.h)
-      drawFlight(ctx, atlas.image, fr, f, f.attack, effect, cut, time, fxSel.effectFade, this.glowSprite(effect.color))
+      drawFlight(ctx, atlas.image, fr, f, f.attack, effect, cut, time, fxSel.effectFade, glowSprite(effect.color), this.art[f.slot].icons.get(effect.style))
     } else if (effect && fxSel) {
       this.drawEffectFrame(atlas, fr, ax, ay, effect, fxSel.effectT, fxSel.effectFade)
     } else {

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, watch } from 'vue'
 import { audioManager } from './game/audio/audio-manager'
+import { preparePreviews } from './game/assets/preview'
+import { FIGHTERS } from './game/fighters/registry'
 import { locationImage, sceneImageUrl } from './game/locations/locations'
 import { app } from './ui/store'
 import MainMenu from './ui/screens/MainMenu.vue'
@@ -14,6 +16,7 @@ import ControlsScreen from './ui/screens/ControlsScreen.vue'
 import SettingsScreen from './ui/screens/SettingsScreen.vue'
 
 const showcase = new URLSearchParams(location.search).has('skills')
+preparePreviews(FIGHTERS)
 const SkillShowcase = defineAsyncComponent(() => import('./ui/screens/SkillShowcase.vue'))
 const stageStyle = computed(() => {
   const inMatch = app.screen === 'versus' || app.screen === 'fight' || app.screen === 'result'

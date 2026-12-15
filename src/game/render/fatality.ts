@@ -1,4 +1,5 @@
-import { fighterAssetUrl, loadAtlas, type AtlasFrame } from '../assets/atlas'
+import { loadAtlas, type AtlasFrame } from '../assets/atlas'
+import type { FighterArt } from './fight-art'
 import type { Fighter } from '../combat/fighter'
 import { COMBAT_CONFIG } from '../core/config'
 import { clamp } from '../core/types'
@@ -12,62 +13,9 @@ const { width, height, floorY } = COMBAT_CONFIG.arena
 const unit = (value: number) => clamp(value, 0, 1)
 const ease = (value: number) => 1 - (1 - unit(value)) ** 3
 
-export interface FinaleArt {
-  face: HTMLImageElement
-  portraits: HTMLImageElement[]
-  icon?: HTMLCanvasElement
-  intro?: HTMLCanvasElement
-  finish?: HTMLCanvasElement
-}
-
-// Keep only the current pair between the VS countdown and the arena.
-const prepared = new Map<string, FinaleArt>()
 const grids = new WeakMap<AtlasFrame, ReturnType<typeof tileGrid>>()
 
-function preloadImage(def: FighterDefinition, file: string) {
-  const image = new Image()
-  image.decoding = 'async'
-  image.src = fighterAssetUrl(def.assetDir, file)
-  void image.decode?.().catch(() => {})
-  return image
-}
-
-function sprite(w: number, h: number, paint: (ctx: Paint) => void) {
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
-  ctx.translate(w / 2, h / 2)
-  paint(ctx)
-  return canvas
-}
-
-/** Start on VS. The renderer reuses the same work even if the intro is skipped. */
-export function prepareFatality(def: FighterDefinition): FinaleArt {
-  const cached = prepared.get(def.id)
-  if (cached) {
-    prepared.delete(def.id)
-    prepared.set(def.id, cached)
-    return cached
-  }
-  const art: FinaleArt = {
-    face: preloadImage(def, 'face-' + def.portraits.select + '.webp'),
-    portraits: [...new Set([def.portraits.hurt, def.portraits.ko])].map(i => preloadImage(def, 'portrait-' + i + '.webp')),
-  }
-  if (prepared.size >= 2) prepared.delete(prepared.keys().next().value!)
-  prepared.set(def.id, art)
-  const effect = def.special.animation.effect
-  if (effect) art.icon = sprite(80, 80, c => {
-    c.scale(1.25, 1.25)
-    accent(c, effect.style, effect.color)
-  })
-  const label = 'FINISH HIM! FATALITY ' + def.name.toUpperCase()
-  const fonts = document.fonts?.load('138px "Press Start 2P"', label)
-  void Promise.resolve(fonts).catch(() => {}).then(() => {
-    art.intro = sprite(1620, 240, c => paintBanner(c, false, def))
-    art.finish = sprite(1620, 320, c => paintBanner(c, true, def))
-  })
+export function prepareTiles(def: FighterDefinition) {
   // loadAtlas shares its promise with the VS fighter previews and fight session.
   void loadAtlas(def.assetDir).then(atlas => {
     const ko = def.animations.ko
@@ -75,8 +23,7 @@ export function prepareFatality(def: FighterDefinition): FinaleArt {
       const pose = atlas.rows[ko.row - 1]?.[index]
       if (pose && !grids.has(pose)) grids.set(pose, tileGrid(pose))
     }
-  }, () => { prepared.delete(def.id) })
-  return art
+  }, () => { /* FightSession reports atlas load errors and supports a retry. */ })
 }
 
 function tileGrid(frame: AtlasFrame) {
@@ -121,12 +68,13 @@ export function drawTiles(c: Paint, image: HTMLImageElement, frame: AtlasFrame, 
 }
 
 /** A contracting halo marks the KO target, then the winner's signature items scatter. */
-export function drawFinalBurst(c: Paint, age: number, hero: Fighter, target: Fighter, reduced: boolean, art: FinaleArt) {
+export function drawFinalBurst(c: Paint, age: number, hero: Fighter, target: Fighter, reduced: boolean, art: FighterArt) {
   if (age >= BREAK_TICK + 32 || reduced) return
   const effect = hero.def.special.animation.effect
   if (!effect) return
   const t = age - BREAK_TICK
   const col = effect.color
+  const icon = art.icons.get(effect.style)
   const u = unit(t / 32)
   const r = t < 0 ? 48 + 300 * (-t / BREAK_TICK) : 48 + 495 * ease(u)
   c.save()
@@ -157,7 +105,7 @@ export function drawFinalBurst(c: Paint, age: number, hero: Fighter, target: Fig
     c.fill()
     if (i % 2 === 0) {
       c.rotate(a + u * 7)
-      if (art.icon) c.drawImage(art.icon, -40, -40)
+      if (icon) c.drawImage(icon, -40, -40)
       else accent(c, effect.style, col)
     }
     c.restore()
@@ -174,7 +122,7 @@ export function drawFinalBurst(c: Paint, age: number, hero: Fighter, target: Fig
   c.restore()
 }
 
-export function drawFinalTitle(c: Paint, t: number, hero: Fighter, reduced: boolean, art: FinaleArt) {
+export function drawFinalTitle(c: Paint, t: number, hero: Fighter, reduced: boolean, art: FighterArt) {
   if (t >= END_TICK) return
   const finish = t >= BREAK_TICK
   const beat = finish ? t - BREAK_TICK : t
@@ -191,7 +139,7 @@ export function drawFinalTitle(c: Paint, t: number, hero: Fighter, reduced: bool
   c.restore()
 }
 
-function paintBanner(c: Paint, finish: boolean, def: FighterDefinition) {
+export function paintBanner(c: Paint, finish: boolean, def: FighterDefinition) {
   const color = def.special.vfxColor ?? '#ffd21f'
   const title = finish ? 'FATALITY' : 'FINISH HIM!'
   c.fillStyle = '#10051ff2'

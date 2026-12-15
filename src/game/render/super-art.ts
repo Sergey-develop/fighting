@@ -1,4 +1,5 @@
 import type { Fighter } from '../combat/fighter'
+import type { FighterDefinition } from '../fighters/types'
 import type { SkillHit } from './fighter-fx'
 import { COMBAT_CONFIG } from '../core/config'
 import { accent } from './skill-flight'
@@ -36,7 +37,7 @@ function ring(c: Paint, x: number, y: number, rx: number, ry: number, color: str
 }
 
 /** Diagonal comic panel. All the timing is in game ticks, including hitstop. */
-export function drawCutIn(c: Paint, f: Fighter, age: number, face: HTMLImageElement) {
+export function drawCutIn(c: Paint, f: Fighter, age: number, face: HTMLImageElement, nameArt?: HTMLCanvasElement) {
   if (!age || age >= 52) return
   const enter = out(age / 8)
   const exit = clamp((age - 43) / 9) ** 2
@@ -82,19 +83,24 @@ export function drawCutIn(c: Paint, f: Fighter, age: number, face: HTMLImageElem
   c.fillRect(465, -80, 18, 170)
   c.translate(934 + 95 * (1 - enter), 8)
   c.scale(dir, 1)
+  if (nameArt) c.drawImage(nameArt, -nameArt.width / 2, -nameArt.height / 2)
+  else paintSkillName(c, f.def)
+  c.restore()
+}
+
+export function paintSkillName(c: Paint, def: FighterDefinition) {
   c.font = '56px "Press Start 2P", sans-serif'
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   c.lineJoin = 'round'
-  const label = f.def.special.name.toUpperCase()
+  const label = def.special.name.toUpperCase()
   c.strokeStyle = ink
   c.lineWidth = 19
   c.strokeText(label, 0, 0, 850)
-  c.fillStyle = tone
+  c.fillStyle = tones[def.id] ?? def.special.vfxColor ?? '#ffe43a'
   c.fillText(label, 5, 7, 850)
   c.fillStyle = '#fff'
   c.fillText(label, 0, 0, 850)
-  c.restore()
 }
 
 /** An inward spiral gathers at the hand, then opens into a rippling muzzle ring. */
@@ -179,7 +185,7 @@ function fork(c: Paint, t: number, slope: number, color: string) {
 }
 
 /** Debris uses a fixed spread, initial velocity and gravity. No render-time RNG. */
-export function drawImpact(c: Paint, f: Fighter, hit: SkillHit, glow: HTMLCanvasElement) {
+export function drawImpact(c: Paint, f: Fighter, hit: SkillHit, glow: HTMLCanvasElement, icon?: HTMLCanvasElement) {
   const { age, color, style, special } = hit
   const u = age / (special ? 36 : 24)
   const spread = out(u)
@@ -253,7 +259,8 @@ export function drawImpact(c: Paint, f: Fighter, hit: SkillHit, glow: HTMLCanvas
       ring(c, 0, 0, 13, 13, color, 7, 0, 4)
     } else {
       if (style === 'money') c.scale(.18 + .82 * Math.abs(Math.cos(i + age * .25)), 1)
-      accent(c, style, color)
+      if (icon) c.drawImage(icon, -32, -32, 64, 64)
+      else accent(c, style, color)
     }
     c.restore()
   }
