@@ -4,6 +4,7 @@ import { fighterAssetUrl, loadAtlas, type SpriteAtlas } from '@/game/assets/atla
 import { loadPreview } from '@/game/assets/preview'
 import { getFighter } from '@/game/fighters/registry'
 import type { LoopAnimation } from '@/game/fighters/types'
+import { drawCreatorVictory } from '@/game/render/creator-victory'
 
 const props = defineProps<{
   fighterId: string
@@ -21,6 +22,7 @@ let activeId = ''
 let raf = 0
 let start = 0
 let loadToken = 0
+let reducedMotion = false
 
 async function loadFor(id: string, pose: typeof activePose): Promise<void> {
   const token = ++loadToken
@@ -58,13 +60,23 @@ function paint(now: number): void {
   if (!c || !ctx || !atlas) return
   const def = getFighter(props.fighterId)
   const anim: LoopAnimation = def.animations[activePose] ?? def.animations.idle
-  const tick = Math.max(0, Math.floor(((now - start) / 1000) * 60))
+  const tick = Math.max(0, ((now - start) / 1000) * 60)
+  ctx.clearRect(0, 0, c.width, c.height)
+  if (def.id === 'creator' && activePose === 'win') {
+    // Keep the feet and scale fixed across poses, with room for the sparks.
+    const scale = Math.min((c.height * 0.94) / 434, c.width / 420, 1.4)
+    ctx.save()
+    ctx.translate(c.width / 2, c.height - 4)
+    ctx.scale(props.flip ? -scale : scale, scale)
+    drawCreatorVictory(ctx, atlas, anim, tick, reducedMotion)
+    ctx.restore()
+    return
+  }
   const n = anim.frames.length
   let i = Math.floor(tick / anim.ticksPerFrame)
   // non-looping poses hold the last frame for a moment, then restart
   i = anim.loop ? i % n : Math.min(i % (n + 6), n - 1)
   const fr = atlas.rows[anim.row - 1]?.[anim.frames[i] ?? 0]
-  ctx.clearRect(0, 0, c.width, c.height)
   if (!fr) return
   const scale = Math.min((c.height * 0.95) / fr.h, (c.width * 0.95) / fr.w, 1.4)
   ctx.save()
@@ -80,6 +92,7 @@ watch(
 )
 
 onMounted(() => {
+  reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   void loadFor(props.fighterId, props.pose)
   raf = requestAnimationFrame(draw)
 })

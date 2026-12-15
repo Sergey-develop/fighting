@@ -14,6 +14,7 @@ import type { VfxSystem } from '../vfx/vfx'
 import { GHOST_MAX_LIFE, type FighterFx } from './fighter-fx'
 import { drawStars, drawBolts, drawSwing, drawShock } from './motion-effects'
 import { drawStrike, prepareRig } from './strike-rig'
+import { drawCreatorVictory } from './creator-victory'
 
 const ARENA = COMBAT_CONFIG.arena
 
@@ -244,10 +245,18 @@ export class Renderer {
 
   private drawFighter(f: Fighter, alpha: number, fx: FighterFx): void {
     const atlas = this.atlases[f.slot]
-    const sel = selectSprite(f, this.sel[f.slot])
     const x = this.screenX(f, alpha) + fx.ox
     const y = this.screenY(f, alpha) + fx.oy
     const scale = f.def.spriteScale
+    if (f.def.id === 'creator' && f.state === 'WIN') {
+      this.ctx.save()
+      this.ctx.translate(x, y)
+      this.ctx.scale(f.facing * scale, scale)
+      drawCreatorVictory(this.ctx, atlas, f.def.animations.win, f.stateFrame + alpha, this.reducedMotion)
+      this.ctx.restore()
+      return
+    }
+    const sel = selectSprite(f, this.sel[f.slot])
     const dizzy = fx.dizzyAge > 0 && f.state === 'HIT'
     if (dizzy) {
       // Row 10 already has painted stars. Use the clean reaction under the live orbit.

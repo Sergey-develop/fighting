@@ -5,7 +5,7 @@ export default castMember({
   hp: 1370, speed: 5.9, jump: 25, weight: 1.04,
   portraits: { normal: 0, select: 1, hurt: 3, ko: 4 },
   animations: {
-    intro: pose(8, [0, 1, 2, 3, 0], 14), win: pose(9, [1, 2, 3, 4, 5]), ko: pose(11, [1, 2, 3, 4]),
+    intro: pose(8, [0, 1, 2, 3, 0], 14), win: pose(9, [1, 2, 3, 4, 5, 5, 3]), ko: pose(11, [1, 2, 3, 4]),
   },
   heavy: {
     name: 'Озарение', damage: 101, startup: 13, reach: 320,

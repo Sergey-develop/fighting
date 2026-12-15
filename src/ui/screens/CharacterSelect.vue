@@ -803,12 +803,19 @@ function clickFighter(slot: PlayerSlot, i: number): void {
 }
 .right .stat-icon {
   color: var(--p2);
+  order: 1;
+  margin-left: 0.7cqw;
+  margin-right: 1.3cqw;
 }
 .stat-text {
   display: flex;
   flex-direction: column;
   gap: 0.25cqw;
   min-width: 0;
+}
+.right .stat-text {
+  margin-left: auto;
+  text-align: right;
 }
 .stat-text b {
   font-size: 0.78cqw;
@@ -1390,6 +1397,11 @@ function clickFighter(slot: PlayerSlot, i: number): void {
 }
 .select.chosen .info {
   top: 14.4cqw;
+  /* Keep the health value above the bottom of the lightning frame. */
+  gap: 0.3cqw;
+}
+.select.chosen .stat-row {
+  height: 2.6cqw;
 }
 .choice-wrap {
   position: absolute;
