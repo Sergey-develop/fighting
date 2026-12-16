@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { eventArt } from '@/game/assets/interface'
 import { poster, trailer } from '@/game/assets/promo'
-import { FIGHTERS } from '@/game/fighters/registry'
-import { computed, ref } from 'vue'
+import RankingBoard from '../components/RankingBoard.vue'
+import { refreshRanking } from '../ranking'
+import { ref } from 'vue'
 import { audioManager } from '@/game/audio/audio-manager'
 import { hasMenu } from '@/game/input/actions'
 import type { GameMode } from '@/game/fight-session'
-import { app, go, openOptions, statistics } from '../store'
+import { app, go, openOptions } from '../store'
 import { useMenuInput } from '../use-menu-input'
 
 interface Item {
@@ -16,7 +17,7 @@ interface Item {
 
 function startMode(mode: GameMode): void {
   app.mode = mode
-  go('select')
+  go('login')
 }
 
 const leaders = ref(false)
@@ -31,16 +32,12 @@ function togglePreview() {
   if (video.paused) void video.play().catch(() => { playing.value = false })
   else video.pause()
 }
-const ranking = computed(() => FIGHTERS.map(({ id, name }) => ({
-  name, wins: statistics.value.fighters[id]?.wins ?? 0,
-})).sort((a, b) => b.wins - a.wins))
-
 const items: Item[] = [
   { label: 'Игрок против игрока', run: () => startMode('versus') },
   { label: 'Игрок против AI', run: () => startMode('ai') },
-  { label: 'Онлайн', run: () => go('online') },
+  { label: 'Онлайн', run: () => startMode('online') },
   { label: 'Управление', run: () => openOptions('controls') },
-  { label: 'Таблица лидеров', run: () => { leaders.value = true } },
+  { label: 'Таблица лидеров', run: () => { leaders.value = true; void refreshRanking() } },
   { label: 'Настройки', run: () => openOptions('settings') },
 ]
 
@@ -92,19 +89,7 @@ useMenuInput(({ any }) => {
         </button>
       </div>
     </template>
-    <template v-else>
-      <img class="leaders" :src="eventArt('leaders')" alt="Таблица лидеров" />
-      <div class="ranking" :style="{ backgroundImage:'url(' + eventArt('board') + ')' }">
-        <ol>
-          <li v-for="row in ranking" :key="row.name"><span>{{ row.name }}</span><b>{{ row.wins }}</b></li>
-        </ol>
-      </div>
-      <p class="stats">Победы бойцов на этом устройстве</p>
-      <p class="history">Против AI · {{ statistics.vsAi.wins }} W / {{ statistics.vsAi.losses }} L
-        &nbsp; Игрок 1 · {{ statistics.versus[0].wins }} W / {{ statistics.versus[0].losses }} L
-        &nbsp; Игрок 2 · {{ statistics.versus[1].wins }} W / {{ statistics.versus[1].losses }} L</p>
-      <button class="btn comic focused" @click="leaders = false">Назад</button>
-    </template>
+    <RankingBoard v-else @close="leaders = false" />
   </div>
 </template>
 
@@ -126,12 +111,4 @@ useMenuInput(({ any }) => {
 .playback svg { width:100% }
 .items { display:grid; gap:.63cqw }
 .items .btn { width:30cqw; height:5cqw; font-size:1.04cqw }
-.leaders { position:absolute; top:.4cqw; width:34cqw; z-index:1 }
-.ranking { position:relative; margin-top:8.8cqw; width:66cqw; aspect-ratio:1686/933; background-size:contain }
-ol { position:absolute; inset:42.5% 7.7% 10% 17.5%; list-style:none; margin:0; padding:0; display:grid;
-  grid-template:repeat(5,1fr)/1fr 1fr; grid-auto-flow:column; column-gap:18% }
-li { display:flex; align-items:center; justify-content:space-between; font-size:1.13cqw; text-transform:uppercase }
-b,.stats { color:var(--p1) }
-p { position:relative; font-size:.83cqw; margin:0 0 .95cqw }
-.history { color:#eee; font-size:.72cqw }
 </style>

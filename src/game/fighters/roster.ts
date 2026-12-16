@@ -31,7 +31,6 @@ const SLOTS: readonly SlotSpec[] = [
   { id: 'tech', name: null, profile: null, lockedPortrait: 'locked-7.webp' },
   { id: 'client', name: null, profile: null, lockedPortrait: 'locked-8.webp' },
   { id: 'creator', name: null, profile: null, lockedPortrait: 'locked-9.webp' },
-  { id: 'boss', name: null, profile: null, lockedPortrait: '' },
 ]
 
 export type RosterEntry =
@@ -48,7 +47,7 @@ function build(): RosterEntry[] {
   })
   // fighters that have no slot yet are appended, never hidden
   for (const f of FIGHTERS) {
-    if (!SLOTS.some((s) => s.id === f.id)) out.push({ kind: 'fighter', id: f.id, fighter: f })
+    if (f.id !== 'boss' && !SLOTS.some((s) => s.id === f.id)) out.push({ kind: 'fighter', id: f.id, fighter: f })
   }
   return out
 }

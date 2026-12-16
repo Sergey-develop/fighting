@@ -31,6 +31,8 @@ export interface HudSnapshot {
   phase: MatchPhase
   phaseFrame: number
   fatality: boolean
+  bossSlot: PlayerSlot | null
+  score: number
   phaseSerial: number
   roundResult: RoundResult | null
   matchWinner: PlayerSlot | null
@@ -72,6 +74,8 @@ export class HudBridge {
     phase: 'READY',
     phaseFrame: 0,
     fatality: false,
+    bossSlot: null,
+    score: 0,
     phaseSerial: 0,
     roundResult: null,
     matchWinner: null,

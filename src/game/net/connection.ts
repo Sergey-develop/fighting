@@ -13,8 +13,8 @@ import {
 import { maskCode, maskId, netDiag } from './diag'
 import { Handshake } from './handshake'
 
-/** Both peers must agree on message format and combat rules (v4: travelling hitboxes). */
-export const PROTOCOL_VERSION = 4
+/** Both peers must agree on the duel and deterministic boss round. */
+export const PROTOCOL_VERSION = 5
 
 /** Messages exchanged between the two browsers. */
 export type NetMessage =
@@ -24,7 +24,7 @@ export type NetMessage =
   | { t: 'ping'; at: number }
   | { t: 'pong'; at: number }
   /** character select: cursor position and lock-in of the sender's seat */
-  | { t: 'seat'; cursor: number; ready: boolean }
+  | { t: 'seat'; cursor: number; ready: boolean; name?: string }
   /** location select: the host's carousel position */
   | { t: 'loc'; i: number }
   /** host → guest: match `m` is set up, go to the VS screen */

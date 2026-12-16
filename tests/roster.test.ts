@@ -10,18 +10,19 @@ import { EventQueue } from '../src/game/core/events'
 import { createInputFrame } from '../src/game/input/actions'
 import { Match } from '../src/game/rounds/match'
 
-it('has two complete rows without duplicate or locked slots', () => {
+it('reserves the boss for the bonus round, including random AI picks', () => {
   expect(ROSTER.map(entry => entry.id)).toEqual([
     'developer', 'catering', 'producer', 'director', 'host',
-    'helper', 'tech', 'client', 'creator', 'boss',
+    'helper', 'tech', 'client', 'creator',
   ])
   expect(ROSTER.every(entry => entry.kind === 'fighter')).toBe(true)
-  expect(FIGHTERS).toHaveLength(ROSTER.length)
+  expect(FIGHTERS).toHaveLength(ROSTER.length + 1)
+  expect(rosterIndexOf('boss')).toBe(-1)
 })
 
 for (const def of FIGHTERS) {
   it(def.id + ' has every pose, attack, portrait and select image', () => {
-    expect(rosterIndexOf(def.id)).toBeGreaterThanOrEqual(0)
+    if (def.id !== 'boss') expect(rosterIndexOf(def.id)).toBeGreaterThanOrEqual(0)
     const dir = 'public/assets/fighters/' + def.assetDir + '/'
     const manifest = parseManifest(JSON.parse(readFileSync(dir + 'atlas.json', 'utf8')))
     expect(existsSync(dir + manifest.image)).toBe(true)

@@ -50,16 +50,28 @@ export class Match {
 
   /** Available immediately after scoring, before the match-end banner. */
   get decisiveKO(): PlayerSlot | null {
+    if (this.combat.challenge) return null
     const winner = this.roundResult
     if (this.phase !== 'KO' || winner === null || winner === 'draw') return null
     return this.wins[winner] >= this.options.roundsToWin ? winner : null
   }
 
   startMatch(): void {
+    this.combat.challenge = null
     this.wins[0] = 0
     this.wins[1] = 0
     this.round = 1
     this.matchWinner = null
+    this.startRound()
+  }
+
+  /** The original winner keeps the duel. The bonus can only add points. */
+  startBossRound(slot: PlayerSlot): void {
+    if (!this.isOver || this.matchWinner === null || this.matchWinner === slot || this.combat.challenge) {
+      throw new Error('Boss round requires a completed duel')
+    }
+    this.combat.challenge = { slot, score: 0 }
+    this.round = 2
     this.startRound()
   }
 
@@ -103,7 +115,7 @@ export class Match {
       case 'TIME_OVER':
         this.celebrateWhenSettled()
         if (this.phaseFrame >= R.koFreezeFrames) {
-          this.setPhase('ROUND_END')
+          this.setPhase(this.combat.challenge ? 'MATCH_END' : 'ROUND_END')
         }
         break
       case 'ROUND_END':
@@ -114,7 +126,7 @@ export class Match {
             this.matchWinner = w
             this.setPhase('MATCH_END')
           } else {
-            this.round++
+            if (this.options.roundsToWin > 1 || this.roundResult !== 'draw') this.round++
             this.startRound()
           }
         }
@@ -141,8 +153,8 @@ export class Match {
   }
 
   private endRound(result: RoundResult, phase: 'KO' | 'TIME_OVER'): void {
-    this.roundResult = result
-    if (result !== 'draw') this.wins[result]++
+    this.roundResult = this.combat.challenge ? null : result
+    if (!this.combat.challenge && result !== 'draw') this.wins[result]++
     this.combat.controlEnabled = false
     this.setPhase(phase)
   }

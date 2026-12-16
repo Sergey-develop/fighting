@@ -11,9 +11,16 @@ import PixelNumber from '../components/PixelNumber.vue'
 import { net } from '@/game/net/connection'
 import { app, go, leaveOnline, online, onlineBackToSelect, requestRematch, statistics } from '../store'
 import { useMenuInput } from '../use-menu-input'
+import RankingBoard from '../components/RankingBoard.vue'
+import { players } from '../ranking'
 
 const result = app.lastResult
 const isOnline = app.mode === 'online'
+const bonus = result && result.bossScore !== null ? {
+  name: players.value[isOnline ? (result.winner === net.localSlot ? 0 : 1) : result.winner].name,
+  points: result.bossScore,
+} : undefined
+const ranking = ref(!!bonus)
 const labels: [string, string] = app.mode === 'ai' ? ['PLAYER 1', 'AI'] : ['PLAYER 1', 'PLAYER 2']
 if (isOnline) labels[net.localSlot] += ' (ВЫ)'
 
@@ -50,6 +57,10 @@ function activate(i: number): void {
 }
 
 useMenuInput(({ any }) => {
+  if (ranking.value) {
+    if (hasMenu(any, 'confirm') || hasMenu(any, 'back')) ranking.value = false
+    return
+  }
   if (hasMenu(any, 'left') || hasMenu(any, 'up')) focus.value = (focus.value + items.length - 1) % items.length
   if (hasMenu(any, 'right') || hasMenu(any, 'down')) focus.value = (focus.value + 1) % items.length
   if (hasMenu(any, 'confirm')) activate(focus.value)
@@ -64,7 +75,8 @@ function portrait(slot: PlayerSlot): string {
 </script>
 
 <template>
-  <div class="screen dim result">
+  <RankingBoard v-if="ranking" :result="bonus" @close="ranking = false" />
+  <div v-else class="screen dim result">
     <div v-if="result" class="cards">
       <div
         v-for="slot in PLAYER_SLOTS"
@@ -80,8 +92,8 @@ function portrait(slot: PlayerSlot): string {
         <img class="verdict" :src="eventArt(result.winner === slot ? 'win' + (slot + 1) : 'lose')"
           :alt="result.winner === slot ? 'WIN!' : 'LOSE'" />
         <div class="who">{{ labels[slot] }} · {{ getFighter(result.fighters[slot]).name }}</div>
-        <div class="score"><PixelNumber :value="result.wins[slot]" /></div>
-        <div class="sub">раундов выиграно</div>
+        <div class="score"><PixelNumber :value="bonus && slot === result.winner ? bonus.points : result.wins[slot]" /></div>
+        <div class="sub">{{ bonus && slot === result.winner ? 'Очки на Боссе' : 'Побед в дуэли' }}</div>
       </div>
     </div>
     <div class="stats hint" v-if="isOnline">{{ rematchNote || `пинг ${online.ping} мс` }}</div>

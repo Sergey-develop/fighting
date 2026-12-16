@@ -17,6 +17,15 @@ const error = ref<string | null>(null)
 const paused = ref(false)
 const disconnected = ref<[boolean, boolean]>([false, false])
 const labels: [string, string] = app.mode === 'ai' ? ['PLAYER 1', 'AI'] : ['PLAYER 1', 'PLAYER 2']
+const bossSlot = ref<0 | 1 | null>(null)
+const activeIds = computed<[string, string]>(() => [
+  bossSlot.value === 0 ? 'boss' : app.selection[0],
+  bossSlot.value === 1 ? 'boss' : app.selection[1],
+])
+const activeLabels = computed<[string, string]>(() => [
+  bossSlot.value === 0 ? 'БОСС' : labels[0],
+  bossSlot.value === 1 ? 'БОСС' : labels[1],
+])
 const isOnline = app.mode === 'online'
 /** online: the opponent's input is late */
 const netWaiting = ref(false)
@@ -97,6 +106,7 @@ onMounted(async () => {
       go('result')
     }
     unsubscribe = s.hud.subscribe((snap) => {
+      bossSlot.value = snap.bossSlot
       if (snap.paused !== paused.value) paused.value = snap.paused
       if (s.netWaiting !== netWaiting.value) netWaiting.value = s.netWaiting
       if (s.desynced !== desynced.value) desynced.value = s.desynced
@@ -159,13 +169,13 @@ function restart(): void {
 <template>
   <div class="screen fight">
     <canvas ref="canvas" class="arena" />
-    <FightHud v-if="session" :bridge="session.hud" :fighter-ids="app.selection" :labels="labels" />
+    <FightHud v-if="session" :key="bossSlot ?? 'duel'" :bridge="session.hud" :fighter-ids="activeIds" :labels="activeLabels" />
     <div v-if="error" class="error panel">
       <p>{{ phase === 'blocked' && session ? 'Бой не может начаться' : 'Не удалось загрузить бой' }}</p>
       <pre>{{ error }}</pre>
       <button class="btn" @click="quit">Главное меню</button>
     </div>
-    <TouchControls v-if="session && !paused && !netLost" @pause="pause" />
+    <TouchControls v-if="session && !paused && !netLost && !(isOnline && bossSlot === net.localSlot)" @pause="pause" />
     <div v-if="isOnline && session" class="net-info hint">
       {{ online.link === 'relay' ? 'через сервер' : 'напрямую' }} · пинг {{ online.ping }} мс · задержка {{ online.delay }}
       <span v-if="desynced" class="desync">· рассинхрон!</span>

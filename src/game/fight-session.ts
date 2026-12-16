@@ -8,7 +8,8 @@ import { Fighter } from './combat/fighter'
 import { COMBAT_CONFIG } from './core/config'
 import { EventQueue } from './core/events'
 import { FixedLoop } from './core/loop'
-import { PLAYER_SLOTS, type PlayerSlot } from './core/types'
+import { PLAYER_SLOTS, otherSlot, type PlayerSlot } from './core/types'
+import { locationImage } from './locations/locations'
 import { getFighter, validateFighter } from './fighters/registry'
 import type { NetConnection } from './net/connection'
 import { CHECKSUM_INTERVAL, Lockstep } from './net/lockstep'
@@ -45,6 +46,7 @@ export interface FightSetup {
 }
 
 export interface MatchSummary {
+  bossScore: number | null
   winner: PlayerSlot
   wins: [number, number]
   fighters: [string, string]
@@ -75,10 +77,10 @@ export class FightSession {
   /** 0..1 stage darkening while a special charges */
   private superDim = 0
   private fatality: Fatality | null = null
-  private readonly renderer: Renderer
+  private renderer: Renderer
   private readonly loop: FixedLoop
   private readonly sources: [InputSource, InputSource]
-  private readonly ai: AiController | null
+  private ai: AiController | null
   private readonly inputs: [InputFrame, InputFrame] = [createInputFrame(), createInputFrame()]
   private readonly pauseProbe: InputFrame = createInputFrame()
   private readonly lockstep: Lockstep | null
@@ -96,20 +98,23 @@ export class FightSession {
   onMatchEnd: ((summary: MatchSummary) => void) | null = null
 
   static async create(canvas: HTMLCanvasElement, setup: FightSetup, input: InputManager): Promise<FightSession> {
+    if (setup.fighters.includes('boss')) throw new Error('Босс доступен только во втором раунде')
     const defs = [getFighter(setup.fighters[0]), getFighter(setup.fighters[1])] as const
     const atlases = (await Promise.all(defs.map((d) => loadAtlas(d.assetDir)))) as [SpriteAtlas, SpriteAtlas]
     defs.forEach((d, i) => {
       const problems = validateFighter(d, atlases[i] as SpriteAtlas)
       if (problems.length) throw new Error(`Fighter definition errors:\n${problems.join('\n')}`)
     })
-    return new FightSession(canvas, setup, input, atlases)
+    const boss = await loadAtlas(getFighter('boss').assetDir)
+    return new FightSession(canvas, setup, input, atlases, boss)
   }
 
   private constructor(
-    canvas: HTMLCanvasElement,
+    private readonly canvas: HTMLCanvasElement,
     private readonly setup: FightSetup,
     private readonly input: InputManager,
-    atlases: [SpriteAtlas, SpriteAtlas],
+    private readonly atlases: [SpriteAtlas, SpriteAtlas],
+    private readonly bossAtlas: SpriteAtlas,
   ) {
     const a = new Fighter(getFighter(setup.fighters[0]), 0)
     const b = new Fighter(getFighter(setup.fighters[1]), 1)
@@ -117,7 +122,7 @@ export class FightSession {
     this.combat = new CombatSystem(this.fighters, this.events)
     this.match = new Match(this.fighters, this.combat, {
       roundTimeSeconds: setup.roundTimeSeconds,
-      roundsToWin: COMBAT_CONFIG.rounds.roundsToWin,
+      roundsToWin: 1,
     })
     this.renderer = new Renderer(canvas, atlases, setup.stageImage, [a.def, b.def])
     this.renderer.options.showHitboxes = setup.showHitboxes
@@ -140,7 +145,12 @@ export class FightSession {
       canStep: this.lockstep ? () => this.lockstep?.ready(this.tick) ?? true : undefined,
       render: (alpha) => this.render(alpha),
     })
+    this.setHudFighters()
+  }
+
+  private setHudFighters(): void {
     const s = this.hud.snapshot
+    s.bossSlot = this.combat.challenge?.slot ?? null
     PLAYER_SLOTS.forEach((slot) => {
       const f = this.fighters[slot]
       const h = s.fighters[slot]
@@ -149,7 +159,26 @@ export class FightSession {
       h.energyMax = COMBAT_CONFIG.energy.max
       h.specialCost = f.def.special.energyCost
     })
-    s.roundsToWin = COMBAT_CONFIG.rounds.roundsToWin
+    s.roundsToWin = this.match.options.roundsToWin
+  }
+
+  private enterBossRound(winner: PlayerSlot): void {
+    const slot = otherSlot(winner)
+    const boss = new Fighter(getFighter('boss'), slot)
+    this.fighters[slot] = boss
+    this.atlases[slot] = this.bossAtlas
+    this.match.startBossRound(slot)
+    // Both clients run the exact same AI. Never reuse the eliminated player's input.
+    let seed = 0x5ab015 ^ this.tick
+    this.ai = new AiController(boss, this.fighters[winner], undefined, () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return seed / 4294967296
+    })
+    if (!this.lockstep) this.sources[slot] = this.ai
+    this.renderer = new Renderer(this.canvas, this.atlases, locationImage('boss-stage'),
+      [this.fighters[0].def, this.fighters[1].def])
+    this.renderer.options.showHitboxes = this.setup.showHitboxes
+    this.setHudFighters()
   }
 
   start(): void {
@@ -242,7 +271,7 @@ export class FightSession {
     for (const slot of PLAYER_SLOTS) {
       // vs AI player 1 uses every device, so nothing can go missing
       const missing =
-        this.setup.mode === 'versus' && !this.input.isSeatConnected(slot)
+        this.setup.mode === 'versus' && this.combat.challenge?.slot !== slot && !this.input.isSeatConnected(slot)
       // a controller unplugged mid-fight pauses the game; the player resumes manually
       if (missing && !s.disconnected[slot]) this.userPaused = true
       s.disconnected[slot] = missing
@@ -293,6 +322,10 @@ export class FightSession {
       smp.held &= ~ACTION_BIT.pause
       smp.pressed &= ~ACTION_BIT.pause
       this.lockstep.advance(this.tick, smp, this.inputs)
+      if (this.combat.challenge && this.ai) {
+        this.ai.observe()
+        this.ai.readTick(this.inputs[this.combat.challenge.slot])
+      }
     } else {
       this.ai?.observe()
       this.sources[0].readTick(this.inputs[0])
@@ -339,6 +372,7 @@ export class FightSession {
     mix(this.match.timerTicks)
     mix(this.match.round)
     mix(this.match.phaseFrame)
+    mix(this.combat.challenge?.score ?? -1)
     return h >>> 0
   }
 
@@ -392,6 +426,10 @@ export class FightSession {
 
   private handlePhase(): void {
     const m = this.match
+    if (m.isOver && !this.combat.challenge && m.matchWinner !== null &&
+        (this.setup.mode !== 'ai' || m.matchWinner === 0)) {
+      this.enterBossRound(m.matchWinner)
+    }
     if (m.phaseSerial !== this.lastPhaseSerial) {
       this.lastPhaseSerial = m.phaseSerial
       const phase: MatchPhase = m.phase
@@ -405,7 +443,7 @@ export class FightSession {
         audioManager.call(roundCall(m.round))
         // every round (also after a rematch / restart) starts the fight track from the top;
         // coming from the VS sting it crossfades
-        audioManager.playMusic(arenaMusic(this.setup.location), { restart: true })
+        audioManager.playMusic(arenaMusic(this.combat.challenge ? 'boss-stage' : this.setup.location), { restart: true })
       } else if (phase === 'FIGHT_TEXT') audioManager.play('fight')
       else if (phase === 'ROUND_END' && m.roundResult !== 'draw' && m.roundResult !== null) {
         audioManager.stopVoice()
@@ -419,6 +457,7 @@ export class FightSession {
       if (this.matchEndTicks >= MATCH_END_HOLD && m.matchWinner !== null) {
         this.finished = true
         const summary: MatchSummary = {
+          bossScore: this.combat.challenge?.score ?? null,
           winner: m.matchWinner,
           wins: [m.wins[0], m.wins[1]],
           fighters: [...this.setup.fighters],
@@ -436,6 +475,7 @@ export class FightSession {
     const s = this.hud.snapshot
     const m = this.match
     s.timer = m.secondsLeft
+    s.score = this.combat.challenge?.score ?? 0
     s.round = m.round
     s.phase = m.phase
     s.phaseFrame = m.phaseFrame

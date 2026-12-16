@@ -5,6 +5,7 @@ import SkillShowcase from './ui/screens/SkillShowcase.vue'
 import { locationImage, sceneImageUrl } from './game/locations/locations'
 import { app } from './ui/store'
 import MainMenu from './ui/screens/MainMenu.vue'
+import PlayerLogin from './ui/screens/PlayerLogin.vue'
 import OnlineLobby from './ui/screens/OnlineLobby.vue'
 import CharacterSelect from './ui/screens/CharacterSelect.vue'
 import LocationSelect from './ui/screens/LocationSelect.vue'
@@ -36,6 +37,7 @@ watch(
   <div class="stage" :style="stageStyle">
     <SkillShowcase v-if="showcase" />
     <MainMenu v-else-if="app.screen === 'menu'" />
+    <PlayerLogin v-else-if="app.screen === 'login'" :mode="app.mode" />
     <OnlineLobby v-else-if="app.screen === 'online'" />
     <CharacterSelect v-else-if="app.screen === 'select'" />
     <LocationSelect v-else-if="app.screen === 'location'" />

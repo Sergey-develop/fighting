@@ -116,6 +116,8 @@ const portraitUrl = (slot: PlayerSlot, mood: PortraitMood): string => {
 }
 const countdown = ref(0)
 const callArt = ref('')
+const bossSlot = props.bridge.snapshot.bossSlot
+const score = ref(0)
 
 function setText(el: HTMLElement | null, text: string): void {
   if (el && el.textContent !== text) el.textContent = text
@@ -161,7 +163,7 @@ function updateSide(slot: PlayerSlot, f: HudFighter): void {
     r.energy.style.setProperty('--special', Math.min(1, f.energy / f.specialCost) * 100 + '%')
     const charged = f.energy >= f.specialCost
     r.energy.classList.toggle('charged', charged)
-    r.energy.classList.toggle('decisive', charged && f.wins === props.bridge.snapshot.roundsToWin - 1)
+      r.energy.classList.toggle('decisive', bossSlot === null && charged && f.wins === props.bridge.snapshot.roundsToWin - 1)
     r.energy.setAttribute('aria-valuenow', String(Math.round(en * 100)))
   }
   if (f.mood !== c.mood) {
@@ -234,7 +236,7 @@ function announce(s: HudSnapshot): void {
       }
       break
     case 'MATCH_END':
-      text = s.matchWinner === null ? '' : `${props.labels[s.matchWinner]} WINS`
+      text = bossSlot !== null ? 'СЧЁТ ' + s.score : s.matchWinner === null ? '' : `${props.labels[s.matchWinner]} WINS`
       break
     case 'FIGHTING':
       break
@@ -254,6 +256,8 @@ function announce(s: HudSnapshot): void {
 }
 
 function update(s: HudSnapshot): void {
+  if (s.bossSlot !== bossSlot) return // the bonus remounts the HUD for its new portraits
+  score.value = s.score
   for (const slot of PLAYER_SLOTS) updateSide(slot, s.fighters[slot])
   const count = s.phase === 'READY' ? 3 - Math.floor(s.phaseFrame * 3 / COMBAT_CONFIG.rounds.readyFrames) : 0
   if (count !== countdown.value && count) audioManager.call('countdown')
@@ -288,9 +292,10 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
     <div v-for="slot in PLAYER_SLOTS" :key="slot" class="side" :class="slot === 0 ? 'p1' : 'p2'">
       <div class="panel-art">
         <HealthFrame class="frame" :slot="slot" />
-        <div class="hp">
+        <div class="hp" :class="{ immortal: slot === bossSlot }">
           <div :ref="(el) => (sides[slot].hpTrail = el as HTMLElement | null)" class="hp-trail" />
           <div :ref="(el) => (sides[slot].hp = el as HTMLElement | null)" class="hp-fill" />
+          <strong v-if="slot === bossSlot">∞ БЕССМЕРТЕН</strong>
         </div>
         <span class="tag">{{ labels[slot] }}</span>
         <span :ref="(el) => (sides[slot].wins = el as HTMLElement | null)" class="wins">
@@ -335,11 +340,15 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
     </div>
 
     <div class="announce">
+      <div v-if="bossSlot !== null && countdown" class="mission">БОСС · НАБЕРИ МАКСИМУМ ОЧКОВ</div>
       <div v-if="countdown" :key="countdown" class="count" :aria-label="String(countdown)"
         :style="{ backgroundImage: 'url(' + eventArt('count') + ')', backgroundPositionX: (3-countdown)*50 + '%' }" />
       <img v-else-if="callArt" class="call-art" :src="eventArt(callArt)" :alt="callArt" />
       <div v-show="!countdown && !callArt" ref="announceEl" class="announce-main" />
       <div ref="announceSubEl" class="announce-sub" />
+    </div>
+    <div v-if="bossSlot !== null" class="boss-score">
+      ОЧКИ <b :key="score">{{ score }}</b>
     </div>
   </div>
 </template>
@@ -349,6 +358,23 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+.immortal strong {
+  position:absolute; inset:0; display:grid; place-items:center;
+  color:white; font-size:1.04cqw; background:repeating-linear-gradient(120deg,#080017ba 0 1cqw,#10041d90 1cqw 2cqw);
+  text-shadow:0 .13cqw .15cqw #080313;
+}
+.p2 .immortal strong { transform:scaleX(-1) }
+.mission,.boss-score {
+  position:absolute; left:50%; transform:translateX(-50%); white-space:nowrap;
+  color:white; text-shadow:0 .14cqw #090418; background:#0b0b24ee;
+  padding:.94cqw 2cqw; border:.18cqw solid var(--p1); box-shadow:.24cqw .27cqw #f4037a;
+}
+.mission { top:-7cqw; font-size:1.26cqw }
+.boss-score { bottom:1.3cqw; font-size:1cqw; padding:.75cqw 1cqw }
+.boss-score b { display:inline-block; font-size:1.5cqw; color:var(--p1) }
+@media (prefers-reduced-motion:no-preference) {
+  .boss-score b { animation:pop .18s ease-out }
 }
 .side {
   position: absolute;

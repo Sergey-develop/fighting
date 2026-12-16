@@ -1,6 +1,6 @@
 import { COMBAT_CONFIG, TICK_RATE } from '../core/config'
 import type { EventQueue } from '../core/events'
-import { clamp, rectsOverlap, type Facing } from '../core/types'
+import { clamp, rectsOverlap, type Facing, type PlayerSlot } from '../core/types'
 import type { InputFrame } from '../input/actions'
 import { attackRect } from './flight'
 import { applyInput } from './controller'
@@ -18,6 +18,8 @@ const { physics: PHYS, block: BLOCK, energy: ENERGY, combo: COMBO, arena: ARENA 
 export class CombatSystem {
   /** when false, inputs are ignored (READY, KO, time over...) */
   controlEnabled = false
+  /** Damage to this slot becomes points, including chip damage and combo multipliers. */
+  challenge: { slot: PlayerSlot; score: number } | null = null
   private readonly contact = { x: 0, y: 0 }
 
   constructor(
@@ -48,8 +50,10 @@ export class CombatSystem {
     this.updateFacing(a, b, frozenA)
     this.updateFacing(b, a, frozenB)
 
-    if (!frozenA) this.checkHit(a, b, tick)
-    if (!frozenB) this.checkHit(b, a, tick)
+    if (!this.challenge || this.controlEnabled) {
+      if (!frozenA) this.checkHit(a, b, tick)
+      if (!frozenB) this.checkHit(b, a, tick)
+    }
 
     this.bookkeeping(a, b, frozenA)
     this.bookkeeping(b, a, frozenB)
@@ -200,6 +204,14 @@ export class CombatSystem {
     return dir === 0 || Math.sign(dir) === d.facing
   }
 
+  private damage(target: Fighter, amount: number, minimum = 0): void {
+    if (this.challenge?.slot === target.slot) {
+      if (this.controlEnabled) this.challenge.score += amount
+      return
+    }
+    target.hp = Math.max(minimum, target.hp - amount)
+  }
+
   private resolveHit(a: Fighter, d: Fighter, _tick: number): void {
     const atk = a.attack
     if (!atk) return
@@ -215,7 +227,7 @@ export class CombatSystem {
     if (blocking && atk.blockInteraction === 'blockable') {
       // ---------------------------------------------------------- blocked
       const chip = Math.round(atk.damage * BLOCK.chipDamageScale)
-      d.hp = Math.max(1, d.hp - chip)
+      this.damage(d, chip, 1)
       d.setState('BLOCK_STUN')
       d.stunFrames = Math.max(atk.blockstun, BLOCK.minBlockstunFrames)
       d.vx = push * atk.knockback.horizontalForce * BLOCK.pushbackScale
@@ -243,7 +255,7 @@ export class CombatSystem {
     const weight = d.def.stats.weight
     const wasInHitstun = d.state === 'HIT'
 
-    d.hp = Math.max(0, d.hp - damage)
+    this.damage(d, damage)
     d.attack = null
     d.chainLength = 0
     d.clearHistory()

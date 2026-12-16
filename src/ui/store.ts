@@ -19,8 +19,10 @@ import {
   type Statistics,
 } from '@/game/storage/records'
 import { load, save } from '@/game/storage/storage'
+import { clearScores, recordBoss, players, refreshRanking } from './ranking'
+import { nick } from '@/game/storage/leaderboard'
 
-export type Screen = 'menu' | 'online' | 'select' | 'location' | 'versus' | 'fight' | 'result' | 'controls' | 'settings'
+export type Screen = 'menu' | 'login' | 'online' | 'select' | 'location' | 'versus' | 'fight' | 'result' | 'controls' | 'settings'
 
 export interface AppState {
   screen: Screen
@@ -138,6 +140,7 @@ function syncOnline(): void {
       : `P2P ${net.p2pReady ? '✓' : '…'}`
   online.error = net.error
   if (net.status === 'connected' && was !== 'connected') {
+    players.value[1] = { name: 'Соперник' }
     // new opponent: start from a clean slate and pick fighters
     online.remoteCursor = 0
     online.remoteReady = false
@@ -213,6 +216,7 @@ export function leaveOnline(): void {
 net.onMessage((m) => {
   switch (m.t) {
     case 'seat':
+      if (typeof m.name === 'string') players.value[1] = { name: nick(m.name) || 'Соперник' }
       online.remoteCursor = m.cursor
       online.remoteReady = m.ready
       break
@@ -220,6 +224,7 @@ net.onMessage((m) => {
       online.remoteLocation = m.i
       break
     case 'start':
+      if (m.fighters.includes('boss')) return
       // a repeated / stale start must not restart a match
       if (m.m <= online.matchId) {
         netDiag('guest: duplicate start ignored', { match: m.m, current: online.matchId })
@@ -266,6 +271,11 @@ export function openOptions(screen: 'controls' | 'settings'): void {
 }
 
 export function recordResult(summary: MatchSummary): void {
+  if (summary.bossScore !== null) {
+    const winner = summary.mode === 'online' ? (summary.winner === net.localSlot ? 0 : 1) : summary.winner
+    recordBoss(winner, summary.bossScore)
+    if (summary.mode === 'online' && winner === 1) void refreshRanking()
+  }
   const s = statistics.value
   app.lastResult = summary
   if (summary.mode === 'online') return // local statistics track games on this device only
@@ -288,6 +298,7 @@ export function recordResult(summary: MatchSummary): void {
 }
 
 export function resetStatistics(): void {
+  clearScores()
   statistics.value = defaultStatistics()
   save(statisticsRecord, statistics.value)
 }

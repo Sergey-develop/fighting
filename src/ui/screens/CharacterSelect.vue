@@ -14,6 +14,7 @@ import FighterPreview from '../components/FighterPreview.vue'
 import ShapePlate from '../components/ShapePlate.vue'
 import { app, go, leaveOnline, online, openOptions, saveControls } from '../store'
 import { useMenuInput } from '../use-menu-input'
+import { players as profiles } from '../ranking'
 
 interface SeatState {
   cursor: number
@@ -101,13 +102,14 @@ if (isOnline) {
   // our seat → opponent
   watch(
     () => [seats[me].cursor, seats[me].ready] as const,
-    ([cursor, ready]) => net.send({ t: 'seat', cursor, ready }),
+    ([cursor, ready]) => net.send({ t: 'seat', cursor, ready, name: profiles.value[0].name }),
     { immediate: true },
   )
   // opponent → their seat
   watch(
     () => [online.remoteCursor, online.remoteReady] as const,
     ([cursor, ready]) => {
+      if (!Number.isInteger(cursor) || ROSTER[cursor]?.kind !== 'fighter') return
       const s = seats[them]
       if (s.cursor !== cursor) audioManager.play('ui-move')
       if (ready && !s.ready && ROSTER[cursor]) audioManager.selectFighter(ROSTER[cursor].id)
@@ -874,6 +876,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
   cursor: pointer;
   overflow: visible;
 }
+.slot-btn:nth-child(n+6) { left:3.4cqw }
 .slot-face {
   position: absolute;
   /* thinner frames (tools/thin_frames.py) leave a bigger window; the window
