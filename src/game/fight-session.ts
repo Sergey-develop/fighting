@@ -98,7 +98,7 @@ export class FightSession {
   onMatchEnd: ((summary: MatchSummary) => void) | null = null
 
   static async create(canvas: HTMLCanvasElement, setup: FightSetup, input: InputManager): Promise<FightSession> {
-    if (setup.fighters.includes('boss')) throw new Error('Босс доступен только во втором раунде')
+    if (setup.fighters.includes('boss')) throw new Error('Босс доступен только после победы в матче')
     const defs = [getFighter(setup.fighters[0]), getFighter(setup.fighters[1])] as const
     const atlases = (await Promise.all(defs.map((d) => loadAtlas(d.assetDir)))) as [SpriteAtlas, SpriteAtlas]
     defs.forEach((d, i) => {
@@ -122,7 +122,7 @@ export class FightSession {
     this.combat = new CombatSystem(this.fighters, this.events)
     this.match = new Match(this.fighters, this.combat, {
       roundTimeSeconds: setup.roundTimeSeconds,
-      roundsToWin: 1,
+      roundsToWin: COMBAT_CONFIG.rounds.roundsToWin,
     })
     this.renderer = new Renderer(canvas, atlases, setup.stageImage, [a.def, b.def])
     this.renderer.options.showHitboxes = setup.showHitboxes

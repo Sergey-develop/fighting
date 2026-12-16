@@ -13,8 +13,8 @@ import {
 import { maskCode, maskId, netDiag } from './diag'
 import { Handshake } from './handshake'
 
-/** Both peers must agree on the duel and deterministic boss round. */
-export const PROTOCOL_VERSION = 5
+/** Older peers start the boss after one win, which would desync the match. */
+export const PROTOCOL_VERSION = 6
 
 /** Messages exchanged between the two browsers. */
 export type NetMessage =

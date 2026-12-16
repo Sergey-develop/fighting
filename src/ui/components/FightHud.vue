@@ -269,7 +269,7 @@ function update(s: HudSnapshot): void {
   }
   if (s.round !== lastRound) {
     lastRound = s.round
-    setText(roundEl.value, `ROUND ${s.round}`)
+    setText(roundEl.value, bossSlot === null ? `ROUND ${s.round}` : 'БОСС')
   }
   if (s.phaseSerial !== lastPhaseSerial) {
     lastPhaseSerial = s.phaseSerial
@@ -298,7 +298,7 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
           <strong v-if="slot === bossSlot">∞ БЕССМЕРТЕН</strong>
         </div>
         <span class="tag">{{ labels[slot] }}</span>
-        <span :ref="(el) => (sides[slot].wins = el as HTMLElement | null)" class="wins">
+        <span v-if="bossSlot === null" :ref="(el) => (sides[slot].wins = el as HTMLElement | null)" class="wins">
           <i v-for="p in pips" :key="p" class="pip" />
         </span>
         <div class="portrait-frame">

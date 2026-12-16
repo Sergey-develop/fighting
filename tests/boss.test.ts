@@ -16,7 +16,7 @@ describe('boss bonus', () => {
         new Fighter(getFighter('developer'), 0), new Fighter(getFighter('producer'), 1),
       ]
       const combat = new CombatSystem(fighters, new EventQueue())
-      const match = new Match(fighters, combat, { roundsToWin: 1, roundTimeSeconds: 60 })
+      const match = new Match(fighters, combat)
       const advance = (ready: () => boolean) => {
         for (let i = 0; i < 500 && !ready(); i++) match.step()
         expect(ready()).toBe(true)
@@ -28,6 +28,18 @@ describe('boss bonus', () => {
       match.step()
       advance(() => combat.controlEnabled)
       expect(match.round).toBe(1)
+      const winRound = (loser: 0 | 1) => {
+        fighters[loser].setState('KO')
+        match.step()
+        expect(match.decisiveKO).toBeNull()
+        advance(() => combat.controlEnabled)
+        expect(() => match.startBossRound(slot)).toThrow()
+      }
+      winRound(slot)
+      expect(match.round).toBe(2)
+      if (winner === 1) winRound(winner)
+      const finalRound = winner === 0 ? 2 : 3
+      expect(match.round).toBe(finalRound)
       fighters[slot].hp = 0
       fighters[slot].setState('KO')
       advance(() => match.isOver)
@@ -36,7 +48,7 @@ describe('boss bonus', () => {
       const boss = new Fighter(getFighter('boss'), slot)
       fighters[slot] = boss
       match.startBossRound(slot)
-      expect(match.round).toBe(2)
+      expect(match.round).toBe(finalRound + 1)
       expect(combat.challenge?.score).toBe(0)
       advance(() => combat.controlEnabled)
       const inputs = [createInputFrame(), createInputFrame()] as const
@@ -65,8 +77,8 @@ describe('boss bonus', () => {
       attack()
       expect(combat.challenge?.score).toBe(points)
       expect(match.matchWinner).toBe(winner)
-      expect(match.wins[winner]).toBe(1)
-      expect(match.wins[slot]).toBe(0)
+      expect(match.wins[winner]).toBe(2)
+      expect(match.wins[slot]).toBe(finalRound - 2)
       expect(() => match.startBossRound(slot)).toThrow()
     })
   }

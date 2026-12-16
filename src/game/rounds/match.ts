@@ -71,7 +71,7 @@ export class Match {
       throw new Error('Boss round requires a completed duel')
     }
     this.combat.challenge = { slot, score: 0 }
-    this.round = 2
+    this.round++
     this.startRound()
   }
 
@@ -126,7 +126,8 @@ export class Match {
             this.matchWinner = w
             this.setPhase('MATCH_END')
           } else {
-            if (this.options.roundsToWin > 1 || this.roundResult !== 'draw') this.round++
+            // Replay ties without consuming a round of the series.
+            if (this.roundResult !== 'draw') this.round++
             this.startRound()
           }
         }
