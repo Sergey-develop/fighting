@@ -9,7 +9,7 @@ import { eventArt, uiBase as base, warmArt } from './interface'
 
 const sprites = [
   'btn', 'location-frame', 'name-plate-p1', 'name-plate-p2', 'select-panel-p1', 'select-panel-p2',
-  'select-panel-p1-frame', 'select-panel-p2-frame', 'slot-frame', 'slot-frame-active',
+  'slot-frame', 'slot-frame-active',
   ...Array.from({ length: 10 }, (_, n) => 'digits/' + n),
 ].map(name => base + name + '.webp')
 const eventSprites = `active brand charge1 charge2 choose-arena chosen1 chosen2 count darktext lighttext divider fatal1 fatal2

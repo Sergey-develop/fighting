@@ -91,7 +91,7 @@ function deviceLabel(slot: PlayerSlot): string {
   if (vsAi) return 'Клавиатура + геймпад'
   if (isOnline) return slot === me ? 'Вы' : `Соперник · пинг ${online.ping} мс`
   const d: DeviceRef = inputManager.controls.players[slot].device
-  if (d.kind === 'keyboard') return slot === 0 ? 'Клавиатура (WASD)' : 'Клавиатура (стрелки)'
+  if (d.kind === 'keyboard') return 'Клавиатура'
   if (d.kind === 'gamepad') return `Геймпад ${d.index + 1}`
   return 'Нет устройства'
 }
@@ -424,9 +424,6 @@ const PANEL_P2 = `${import.meta.env.BASE_URL}assets/ui/select-panel-p2.webp`
 /** name plates (title-borders.png) */
 const NAME_P1 = `${import.meta.env.BASE_URL}assets/ui/name-plate-p1.webp`
 const NAME_P2 = `${import.meta.env.BASE_URL}assets/ui/name-plate-p2.webp`
-/** the same panels with the middle cut out (only the lightning ring) */
-const PANEL_P1_FRAME = `${import.meta.env.BASE_URL}assets/ui/select-panel-p1-frame.webp`
-const PANEL_P2_FRAME = `${import.meta.env.BASE_URL}assets/ui/select-panel-p2-frame.webp`
 
 /** roster slot frames (borders.png): idle silver / selected gold */
 const FRAME_IDLE = `${import.meta.env.BASE_URL}assets/ui/slot-frame.webp`
@@ -479,7 +476,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
             <span class="question">?</span>
           </div>
 
-          <!-- the name sits on top of the lightning ring; only the stats tuck under it -->
+          <!-- Keep the lightning and the stats on separate, non-overlapping layers. -->
           <div :key="`name-${seats[slot].cursor}`" class="name-wrap">
             <img class="name-art" :src="slot === 0 ? NAME_P1 : NAME_P2" alt="" draggable="false" />
             <span class="name">{{ fighterAt(slot)?.name ?? lockedName(slot) }}</span>
@@ -489,7 +486,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
             <img class="name-art" :src="eventArt('chosen' + (slot + 1))" alt="Ваш выбор" draggable="false" />
           </div>
           <div :key="`card-${seats[slot].cursor}`" class="info">
-            <ShapePlate v-for="row in stats(slot)" :key="row.label" shape="stat" class="stat-row" fill="#141033" :stroke="accent(slot)">
+            <div v-for="row in stats(slot)" :key="row.label" class="stat-row">
               <span class="stat-icon" :class="row.icon" aria-hidden="true">
                 <svg v-if="row.icon === 'gear'" viewBox="0 0 24 24">
                   <path
@@ -508,7 +505,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
                 <b :style="{ color: accent(slot) }">{{ row.label }}</b>
                 <span>{{ row.value }}</span>
               </span>
-            </ShapePlate>
+            </div>
             <div v-if="!fighterAt(slot)" class="soon">🔒 Скоро</div>
           </div>
 
@@ -518,11 +515,9 @@ function clickFighter(slot: PlayerSlot, i: number): void {
         <div v-else class="join">
           <img :src="eventArt('pad' + (slot + 1))" alt="" />
           <p>Нажмите любую кнопку<br />на геймпаде или клавиатуре</p>
-          <p class="join-hint">WASD + J K L &nbsp;·&nbsp; стрелки + Num1–5</p>
+          <p class="join-hint">{{ slot === 0 ? 'Первым подключается игрок 1' : 'Затем подключается игрок 2' }}</p>
           <button class="btn comic" @click="openOptions('controls')">Управление</button>
         </div>
-        <!-- the lightning ring drawn again on top: the info plates tuck under it -->
-        <img v-if="connected(slot)" class="panel-frame" :src="slot === 0 ? PANEL_P1_FRAME : PANEL_P2_FRAME" alt="" draggable="false" />
       </div>
 
       <img v-if="seatTag(slot).startsWith('PLAYER')" class="player-tag artwork" :src="eventArt('player' + (slot + 1))" :alt="seatTag(slot)" />
@@ -539,7 +534,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
             :class="{ active: seats[slot].cursor === i, locked: e.kind === 'locked' }"
             @click="clickFighter(slot, i)"
           >
-            <span class="slot-face">
+            <span class="slot-face" :class="{ closer: e.id === 'helper' || e.id === 'host' }">
               <img v-if="e.kind === 'fighter'" :src="portrait(e.fighter)" :alt="e.fighter.name" draggable="false" />
               <template v-else>
                 <img :src="e.portrait" class="silhouette" alt="Закрыто" draggable="false" />
@@ -568,13 +563,13 @@ function clickFighter(slot: PlayerSlot, i: number): void {
 
     <img class="divider" :src="eventArt('divider')" alt="" />
     <button
-      v-if="!vsAi && !isOnline"
+      v-if="!vsAi && !isOnline && claimed[0] && claimed[1] && !seats[0].ready && !seats[1].ready"
       class="swap"
       title="Поменять устройства игроков местами"
       :disabled="seats[0].ready || seats[1].ready"
       @click="swapDevices"
     >
-      ⇄
+      <span aria-hidden="true">⇄</span> Поменять устройства
     </button>
     <div v-if="bothReady" class="vs-badge" aria-label="VS">
       <svg class="vs-burst" viewBox="0 0 100 70" preserveAspectRatio="none" aria-hidden="true">
@@ -584,7 +579,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
       </svg>
       <span class="vs-text">VS</span>
     </div>
-    <button class="back" @click="isOnline ? leaveOnline() : go('menu')">← Назад</button>
+    <button class="back game-back" @click="isOnline ? leaveOnline() : go('menu')">← Назад</button>
   </div>
 </template>
 
@@ -623,9 +618,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
     rgba(240, 28, 156, 0.6) 100%
   );
 }
-.half.waiting {
-  filter: saturate(0.5) brightness(0.75);
-}
+.half.waiting .roster { opacity:.76 }
 
 /* ------------------------------------------------------------- panel */
 .stage-panel {
@@ -638,17 +631,12 @@ function clickFighter(slot: PlayerSlot, i: number): void {
 .stage-panel.shake {
   animation: shake 0.3s ease;
 }
-.panel-art,
-.panel-frame {
+.panel-art {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
-}
-/* layers: panel → info plates → lightning ring → fighter */
-.panel-frame {
-  z-index: 2;
 }
 .hero-sprite {
   z-index: 3;
@@ -743,7 +731,6 @@ function clickFighter(slot: PlayerSlot, i: number): void {
   pointer-events: none;
 }
 .info {
-  /* the stat rows reach into the lightning ring and tuck under it */
   position: absolute;
   top: 12.75cqw; /* below the name plate */
   width: 20cqw;
@@ -759,14 +746,8 @@ function clickFighter(slot: PlayerSlot, i: number): void {
   left: 47.4%;
   top: 27.9%;
 }
-.left .info {
-  left: 24.5cqw;
-  align-items: flex-start;
-}
-.right .info {
-  left: 1cqw;
-  align-items: flex-end;
-}
+.left .info { left:23.7cqw; --accent:var(--p1) }
+.right .info { left:5.25cqw; --accent:#ff51af }
 .name {
   /* centre of the plate's dark window */
   position: absolute;
@@ -778,8 +759,20 @@ function clickFighter(slot: PlayerSlot, i: number): void {
   text-shadow: 0.18cqw 0.18cqw 0 #0b0614;
 }
 .stat-row {
-  width: 92%;
-  height: 3.1cqw;
+  --ends:polygon(5% 0,100% 0,100% 100%,5% 100%,0 50%);
+  display:flex; align-items:center; height:3.1cqw; width:96%; position:relative;
+  isolation:isolate; color:var(--accent);
+}
+.stat-row::before,.stat-row::after {
+  content:""; position:absolute; inset:0; z-index:-1; clip-path:var(--ends);
+  background:var(--accent); mask-image:linear-gradient(90deg,#000 60%,transparent 90%);
+}
+.stat-row::after {
+  inset:.12cqw .15cqw; background:#0c0924;
+  mask-image:linear-gradient(90deg,#000 80%,transparent),
+    linear-gradient(90deg,#000 72%,transparent 98%), radial-gradient(#000 36%,transparent 43%);
+  mask-size:100% 100%, 100% 100%, .36cqw .36cqw;
+  mask-composite:intersect,add;
 }
 .stat-icon {
   flex: none;
@@ -787,22 +780,13 @@ function clickFighter(slot: PlayerSlot, i: number): void {
   place-items: center;
   width: 2.2cqw;
   height: 2.2cqw;
-  margin-left: 1.3cqw;
-  margin-right: 0.7cqw;
+  margin-left: 1.15cqw;
+  margin-right: 0.6cqw;
 }
 .stat-icon svg {
   width: 100%;
   height: 100%;
   fill: currentColor;
-}
-.left .stat-icon {
-  color: var(--p1);
-}
-.right .stat-icon {
-  color: var(--p2);
-  order: 1;
-  margin-left: 0.7cqw;
-  margin-right: 1.3cqw;
 }
 .stat-text {
   display: flex;
@@ -810,16 +794,12 @@ function clickFighter(slot: PlayerSlot, i: number): void {
   gap: 0.25cqw;
   min-width: 0;
 }
-.right .stat-text {
-  margin-left: auto;
-  text-align: right;
-}
 .stat-text b {
-  font-size: 0.78cqw;
+  font-size: 0.82cqw;
   font-weight: normal;
 }
 .stat-text span {
-  font-size: 0.56cqw;
+  font-size: 0.62cqw;
   color: #fff;
   text-transform: uppercase;
   white-space: nowrap;
@@ -978,6 +958,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
   object-fit: cover;
   object-position: center center;
 }
+.slot-face.closer img { transform:scale(1.16) }
 .slot-face img.silhouette {
   object-fit: contain;
   padding: 0.3cqw;
@@ -1090,40 +1071,14 @@ function clickFighter(slot: PlayerSlot, i: number): void {
 
 /* -------------------------------------------------------------- misc */
 .swap {
-  position: absolute;
-  left: 50%;
-  bottom: 2.2cqw;
-  transform: translateX(-50%);
-  width: 3.2cqw;
-  height: 3.2cqw;
-  font-family: var(--font);
-  font-size: 1.4cqw;
-  color: var(--ink);
-  background: #fff;
-  border: 0.3cqw solid var(--ink);
-  cursor: pointer;
-  z-index: 3;
+  position:absolute; z-index:3; left:50%; bottom:2.55cqw; transform:translateX(-50%);
+  display:flex; gap:.68cqw; align-items:center; justify-content:center;
+  width:20cqw; height:3.7cqw; background:transparent url('/assets/ui/event/normal.webp') center/100% auto no-repeat;
+  color:white; font:.65cqw var(--font); cursor:pointer; border:0;
 }
-.swap:hover {
-  background: var(--p1);
-}
-.swap:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.back {
-  position: absolute;
-  left: 0.8cqw;
-  top: 0.8cqw;
-  z-index: 3;
-  font-family: var(--font);
-  font-size: 0.6cqw;
-  color: #fff;
-  background: rgba(20, 16, 51, 0.75);
-  border: 0.15cqw solid rgba(255, 255, 255, 0.5);
-  padding: 0.5cqw 0.8cqw;
-  cursor: pointer;
-}
+.swap span { font:bold 1.65cqw Arial,sans-serif; color:var(--p1) }
+.swap:is(:hover,:focus-visible) { filter:brightness(1.5) }
+.swap:active { transform:translateX(-50%) scale(.97) }
 .fight-banner {
   position: absolute;
   top: 40%;
@@ -1396,10 +1351,10 @@ function clickFighter(slot: PlayerSlot, i: number): void {
 .vs-badge {
   position: absolute;
   left: 50%;
-  top: 25.8cqw;
+  top: 27cqw;
   z-index: 5;
-  width: 17cqw;
-  height: 11cqw;
+  width: 10cqw;
+  height: 7.5cqw;
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
@@ -1418,7 +1373,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
 }
 .vs-text {
   position: relative;
-  font-size: 6.5cqw;
+  font-size: 3.75cqw;
   transform: rotate(-6deg) skewX(-8deg);
   background-image: linear-gradient(180deg, #fff6a0 0%, #ffc21a 45%, #ff6a1a 100%);
   -webkit-background-clip: text;

@@ -162,7 +162,7 @@ useMenuInput(({ any }) => {
       </button>
       <button class="arrow" aria-label="Следующая" @click="move(1)">▶</button>
     </div>
-    <button v-if="!spectating" class="btn ghost back" @click="back">Назад</button>
+    <button v-if="!spectating" class="game-back back" @click="back">← Назад</button>
   </div>
 </template>
 
@@ -244,22 +244,24 @@ useMenuInput(({ any }) => {
   pointer-events: none;
 }
 .plate {
-  display: block;
-  background: var(--ink);
-  border: 0.25cqw solid var(--p2);
-  box-shadow: 0 0 0.8cqw rgba(255, 46, 154, 0.6);
-  text-transform: uppercase;
-  text-align: center;
-  white-space: nowrap;
+  --edge:polygon(5.5% 0,94.5% 0,100% 50%,94.5% 100%,5.5% 100%,0 50%);
+  position:relative; isolation:isolate; display:grid; place-items:center;
+  clip-path:var(--edge); background:linear-gradient(180deg,#fff 0%,#ff7ace 12%,#f70083 45%,#ad0059 74%,#ff52be);
+  color:white; text-shadow:0 .14cqw #080417; text-transform:uppercase; white-space:nowrap;
 }
-
+.plate::before,.plate::after { content:''; position:absolute; clip-path:var(--edge); z-index:-1 }
+.plate::before { inset:6% 1.2%; background:linear-gradient(90deg,#fff 0,#e10076 6%,#ff2694 54%,#fff) }
+.plate::after { inset:10% 1.65%;
+  background:linear-gradient(90deg,transparent 2%,#100720 25% 75%,transparent 98%),
+    radial-gradient(#f70083 28%,transparent 33%) 0 0/.44cqw .44cqw,#180724;
+}
 .card.small .frame {
   width: 12.5cqw;
   height: 7.03cqw;
 }
 .card.small .plate {
   font-size: 0.69cqw;
-  padding: 0.45cqw 0.15cqw;
+  height:2.05cqw;
   width: 12cqw;
 }
 .card.small:hover .frame-art {
@@ -275,13 +277,8 @@ useMenuInput(({ any }) => {
   filter: drop-shadow(0 0 1.2cqw rgba(255, 46, 154, 0.55));
 }
 .card.big .plate {
-  margin-top: -2.35cqw; z-index:1;
-  font-size: 1.45cqw;
-  padding: 1cqw 2cqw;
-  min-width: 36cqw;
-  border-width: 0.4cqw;
-  position: relative;
-  z-index: 1;
+  margin-top:-2.75cqw; z-index:1; width:37cqw; height:5.45cqw; font-size:1.63cqw;
+  --edge:polygon(6.5% 0,93.5% 0,100% 50%,93.5% 100%,6.5% 100%,0 50%);
 }
 .card.big.shake {
   animation: shake 0.3s ease;
@@ -343,14 +340,7 @@ useMenuInput(({ any }) => {
   cursor: pointer;
   text-shadow: 0 0 0.8cqw rgba(255, 46, 154, 0.8);
 }
-.back {
-  position: absolute;
-  left: 1.2cqw;
-  bottom: 1.2cqw;
-  min-width: 0;
-  font-size: 0.8cqw;
-  padding: 0.7cqw 1.4cqw;
-}
+.back { top:auto; bottom:1.2cqw }
 @keyframes shake {
   0%,
   100% {

@@ -20,7 +20,7 @@ function findFile(name: string): string | null { return clips.get(name) ?? null 
 // Each short take already contains its own quieter layer of the original effect.
 // Include one effects-only turn in the rotation to space out repeated lines.
 function specialTakes(id: string): string[] {
-  return [findFile(id + '-meme'), findFile(id + '-meme-2'), findFile(id + '-special')]
+  return [findFile(id + '-line'), findFile(id + '-meme'), findFile(id + '-meme-2'), findFile(id + '-special')]
     .filter((url): url is string => url !== null)
 }
 
@@ -280,10 +280,10 @@ export class AudioManager {
     if (this.voice && (this.voice.rank > rank || (rank < 3 && this.voice.url === url))) {
       return this.play(sound === 'whiff-heavy' ? 'whiff-light' : sound)
     }
-    this.playVoice(url, rank, sound)
+    this.playVoice(url, rank, sound, sound === 'special-charge' && url !== fighterClip(id, sound))
   }
 
-  private playVoice(url: string, rank: number, fallback?: SoundId): void {
+  private playVoice(url: string, rank: number, fallback?: SoundId, isLine = false): void {
     if (!this.unlocked) return
     const ctx = this.ctx
     const out = this.sfxGain
@@ -300,6 +300,8 @@ export class AudioManager {
       const source = ctx.createBufferSource()
       const gain = ctx.createGain()
       source.buffer = buffer
+      // Lift only the spoken takes by 4 dB. The normal hit and music levels stay unchanged.
+      if (isLine) gain.gain.value = 1.58
       source.connect(gain)
       gain.connect(out)
       this.voice = { source, gain, rank, url }

@@ -44,6 +44,9 @@ it('decodes the whole sound bank before the first gesture and reuses it across e
   const manager = new AudioManager()
   await manager.preload(FIGHTERS.map(f => f.id))
   const urls = fetch.mock.calls.map(([url]) => url)
+  for (const id of ['helper', 'client', 'catering', 'boss']) {
+    expect(urls.some(url => url.endsWith(id + '-line.mp3'))).toBe(true)
+  }
   expect(new Set(urls).size).toBe(urls.length)
   expect(decodeAudioData).toHaveBeenCalledTimes(urls.length)
   expect(resume).not.toHaveBeenCalled()
@@ -124,4 +127,19 @@ it('does not layer repeated lines or let a weak attack interrupt a special', asy
   manager.stopVoice()
   await flush()
   expect(started).toHaveLength(3)
+})
+
+it('starts the extra character lines on the first special and preloads them', async () => {
+  const { manager, started, flush } = setupAudio()
+  const ids = ['helper', 'client', 'catering', 'boss']
+  for (const id of ids) manager.prepareFighter(id)
+  await flush()
+  const before = vi.mocked(fetch).mock.calls.length
+  for (const id of ids) {
+    manager.playAttack(id, 'special-charge')
+    await flush()
+    expect(started.at(-1)).toContain(id + '-line.mp3')
+    manager.stopVoice()
+  }
+  expect(fetch).toHaveBeenCalledTimes(before)
 })

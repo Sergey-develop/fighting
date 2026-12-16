@@ -181,3 +181,13 @@ body {
   transform:scale(1.055);
 }
 .btn.comic:active:not(:disabled) { transform:scale(.97) }
+
+.game-back {
+  position:absolute; z-index:5; left:.55cqw; top:.4cqw; width:12cqw; height:3.55cqw;
+  display:grid; place-items:center; background:transparent url('/assets/ui/event/normal.webp') center/100% 125% no-repeat;
+  font: .85cqw var(--font); text-transform:uppercase; color:white; cursor:pointer; padding:0; border:none;
+}
+.game-back:is(:hover,:focus-visible) {
+  background-image:url('/assets/ui/event/active.webp'); color:var(--ink);
+}
+.game-back:active { transform:scale(.97) }

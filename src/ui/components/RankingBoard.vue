@@ -14,7 +14,7 @@ const rows = computed(() => {
   <div class="screen board">
     <img class="leaders" :src="eventArt('leaders')" alt="Таблица лидеров" />
     <div class="ranking" :style="{ backgroundImage:'url(' + eventArt('board') + ')' }">
-      <div class="caption">{{ shared ? 'Общий рейтинг' : 'На этом устройстве' }} · Очки на Боссе</div>
+      <div class="caption">{{ shared ? 'Общий рейтинг' : 'На этом устройстве' }}</div>
       <ol>
         <li v-for="(row,i) in rows" :key="i" :class="{ highlight: row && row.name === result?.name }">
           <span>{{ row?.name ?? '—' }}</span><b>{{ row?.points }}</b>

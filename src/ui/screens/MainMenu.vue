@@ -84,9 +84,8 @@ useMenuInput(({ any }) => {
           <img v-else :src="poster" alt="Event Fighter" />
         </div>
         <img class="border" :src="eventArtFrame" alt="" />
-        <button v-if="trailer && !failed" class="playback" :aria-label="playing ? 'Пауза ролика' : 'Смотреть ролик'" @click="togglePreview">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path :d="playing ? 'M5 4h5v16H5zM14 4h5v16h-5z' : 'M5 3l15 9L5 21z'" /></svg>
-        </button>
+        <button v-if="trailer && !failed" class="playback" :aria-label="playing ? 'Пауза ролика' : 'Смотреть ролик'"
+          :title="playing ? 'Пауза' : 'Смотреть ролик'" @click="togglePreview" />
       </div>
     </template>
     <RankingBoard v-else @close="leaders = false" />
@@ -103,12 +102,10 @@ useMenuInput(({ any }) => {
 .viewport :is(video,img), .border { position:absolute; inset:0; width:100%; height:100% }
 .viewport :is(video,img) { object-fit:cover }
 .playback {
-  position:absolute; bottom:22%; right:16%; display:grid; place-items:center;
-  background:#08051dc9; color:white; width:3.3cqw; aspect-ratio:1; border-radius:50%;
-  border:.14cqw solid #fff9; cursor:pointer; padding:.68cqw; pointer-events:auto;
+  position:absolute; inset:16% 11% 18%; background:transparent;
+  border:0; cursor:pointer; padding:0; pointer-events:auto;
 }
-.playback:is(:hover,:focus-visible) { color:var(--p1); border-color:currentColor }
-.playback svg { width:100% }
+.playback:focus-visible { outline:.24cqw solid var(--p1); outline-offset:-.5cqw }
 .items { display:grid; gap:.63cqw }
 .items .btn { width:30cqw; height:5cqw; font-size:1.04cqw }
 </style>
