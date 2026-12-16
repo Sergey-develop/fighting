@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { eventArt } from '@/game/assets/interface'
-import FighterPreview from '../components/FighterPreview.vue'
 import { FIGHTERS } from '@/game/fighters/registry'
 import { computed, ref } from 'vue'
 import { audioManager } from '@/game/audio/audio-manager'
@@ -61,9 +60,6 @@ useMenuInput(({ any }) => {
 <template>
   <div class="screen dim menu">
     <template v-if="!leaders">
-      <div v-for="(id, slot) in app.selection" :key="slot" class="wing" :class="{ right: slot }">
-        <FighterPreview :fighter-id="id" pose="idle" :flip="!!slot" />
-      </div>
       <img class="logo" :src="eventArt('brand')" alt="Event Fighter by Вэйаут" />
       <nav class="items">
         <button v-for="(item, i) in items" :key="item.label" class="btn comic"
@@ -90,15 +86,6 @@ useMenuInput(({ any }) => {
 
 <style scoped>
 .menu::before { background:linear-gradient(90deg,#ffb40054,transparent 35% 65%,#ff006b65),linear-gradient(#13072ea8,#09041cd9) }
-.wing { position:absolute; width:35cqw; bottom:4.7cqw; height:41cqw; left:0 }
-.wing.right { left:auto; right:0 }
-.wing::before {
-  content:''; position:absolute; inset:-5% 0 -7%; background:radial-gradient(ellipse at 50% 92%,#ffb30096,transparent 65%);
-  mask-image:radial-gradient(#000 35%,transparent 36%); mask-size:.65cqw .65cqw;
-}
-.right::before { background:radial-gradient(ellipse at 50% 92%,#ff007baf,transparent 65%) }
-.wing::after { content:''; position:absolute; inset:92% 18% -3%; background:radial-gradient(ellipse,#060314,transparent 68%) }
-.preview { position:relative; z-index:1 }
 .logo { position:relative; width:31cqw; margin:.8cqw 0 .75cqw }
 .items { display:grid; gap:.63cqw }
 .items .btn { width:30cqw; height:5cqw; font-size:1.04cqw }
