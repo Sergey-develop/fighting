@@ -1,5 +1,6 @@
 import { loadAtlas, warmBackground } from './atlas'
 import { loadPreview } from './preview'
+import { prepareTrailer } from './promo'
 import { audioManager } from '../audio/audio-manager'
 import { FIGHTERS } from '../fighters/registry'
 import { LOCATIONS } from '../locations/locations'
@@ -26,12 +27,13 @@ async function pool<T>(items: readonly T[], limit: number, run: (item: T) => Pro
 export async function preload(report: (percent: number) => void) {
   const images = [...sprites, ...eventSprites]
   const scenes = LOCATIONS.flatMap(l => l.image ? [l.image] : [])
-  const total = images.length + scenes.length * 4 + FIGHTERS.length * 10 + 20
+  const total = images.length + scenes.length * 4 + FIGHTERS.length * 10 + 40
   let done = 0
   const advance = (n: number) => report(Math.floor(100 * (done += n) / total))
   const fonts = document.fonts.load('24px "Press Start 2P"', 'AaЯяЁё0123!←↑↓→·—×')
   await Promise.all([
     fonts,
+    prepareTrailer().then(() => advance(20)),
     audioManager.preload(FIGHTERS.map(def => def.id)).then(() => advance(19)),
     import('mqtt').then(() => advance(1)),
     pool(images, 5, async url => {
