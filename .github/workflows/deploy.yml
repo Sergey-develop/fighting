@@ -24,7 +24,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: node --test server/check.mjs
       - run: npm run build
+        env:
+          VITE_RANKING_URL: ${{ vars.VITE_RANKING_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
