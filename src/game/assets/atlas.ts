@@ -20,7 +20,7 @@ export interface AtlasManifest {
 }
 
 export interface SpriteAtlas {
-  readonly image: HTMLImageElement
+  readonly image: HTMLImageElement | ImageBitmap
   readonly rows: readonly (readonly AtlasFrame[])[]
   readonly portraitUrls: readonly string[]
 }
@@ -66,6 +66,10 @@ export function parseManifest(json: unknown): AtlasManifest {
   }
 }
 
+const backgrounds = new Map<string, HTMLImageElement>()
+export function getBackground(url: string) { return backgrounds.get(url) }
+export async function warmBackground(url: string) { backgrounds.set(url, await loadImage(url)) }
+
 export function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image()
@@ -88,7 +92,12 @@ export function loadAtlas(assetDir: string): Promise<SpriteAtlas> {
       const res = await fetch(fighterAssetUrl(assetDir, 'atlas.json'))
       if (!res.ok) throw new Error(`atlas.json for ${assetDir}: HTTP ${res.status}`)
       const manifest = parseManifest(await res.json())
-      const image = await loadImage(fighterAssetUrl(assetDir, manifest.image))
+      // A decoded <img> can be discarded between selections. Pin the pixel data
+      // in a bitmap so drawing a new pose doesn't synchronously decode the sheet.
+      const source = await loadImage(fighterAssetUrl(assetDir, manifest.image))
+      const image = typeof createImageBitmap === 'function'
+        ? await createImageBitmap(source).catch(() => source)
+        : source
       return {
         image,
         rows: manifest.rows,

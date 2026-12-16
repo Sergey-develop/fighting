@@ -438,6 +438,7 @@ export class FightSession {
     s.timer = m.secondsLeft
     s.round = m.round
     s.phase = m.phase
+    s.phaseFrame = m.phaseFrame
     s.fatality = this.fatality !== null
     s.phaseSerial = m.phaseSerial
     s.roundResult = m.roundResult

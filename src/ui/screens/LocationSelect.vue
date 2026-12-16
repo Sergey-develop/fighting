@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { eventArt } from '@/game/assets/interface'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { audioManager } from '@/game/audio/audio-manager'
 import { hasMenu } from '@/game/input/actions'
@@ -50,7 +51,7 @@ function at(offset: number): LocationDefinition {
 }
 
 const current = computed(() => at(0))
-const sides = computed(() => ({ left: [at(-3), at(-2), at(-1)], right: [at(1), at(2), at(3)] }))
+const sides = computed(() => ({ left: [at(-2), at(-1)], right: [at(1), at(2)] }))
 
 function move(step: 1 | -1): void {
   if (chosen.value || spectating) return
@@ -106,18 +107,7 @@ useMenuInput(({ any }) => {
   <div class="screen locations" :class="{ 'from-left': dir === -1 }">
     <img v-if="current.image" class="backdrop" :src="current.image" alt="" draggable="false" />
     <div v-if="chosen" class="chosen-flash" />
-    <div class="heading">
-      <svg class="burst" viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true">
-        <polygon
-          points="100,0 112,22 140,4 136,28 172,14 158,38 198,36 170,52 196,70 160,66 172,92 138,76 128,100 108,80 92,100 82,78 50,96 58,70 6,76 34,54 2,36 42,38 26,12 64,26 66,2 88,22"
-        />
-      </svg>
-      <h1 class="title-text">
-        <span>Выберите</span>
-        <span>локацию</span>
-      </h1>
-    </div>
-
+    <img class="heading" :src="eventArt('choose-arena')" alt="Выберите локацию" />
     <div class="carousel">
       <div :key="`left-${focus}`" class="side slide">
         <button v-for="l in sides.left" :key="l.id" class="card small" :class="{ locked: isLocationLocked(l) }" @click="pick(l)">
@@ -167,7 +157,7 @@ useMenuInput(({ any }) => {
     <p v-if="spectating" class="hint waiting">Соперник выбирает локацию...</p>
     <div v-else class="actions">
       <button class="arrow" aria-label="Предыдущая" @click="move(-1)">◀</button>
-      <button class="btn pink" :disabled="isLocationLocked(current)" @click="confirm">
+      <button class="btn pink" :class="{ playable: !isLocationLocked(current) }" :disabled="isLocationLocked(current)" @click="confirm">
         {{ isLocationLocked(current) ? 'Закрыто' : 'Выбрать' }}
       </button>
       <button class="arrow" aria-label="Следующая" @click="move(1)">▶</button>
@@ -198,50 +188,12 @@ useMenuInput(({ any }) => {
 }
 
 /* ------------------------------------------------------------- heading */
-.heading {
-  position: relative;
-  display: grid;
-  place-items: center;
-  margin-bottom: 0.5cqw;
-}
-.burst {
-  position: absolute;
-  width: 46cqw;
-  height: 17cqw;
-  fill: #fff27a;
-  stroke: var(--p2);
-  stroke-width: 1.4;
-  filter: drop-shadow(0 0 1cqw rgba(255, 46, 154, 0.7));
-}
-.title-text {
-  position: relative;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  line-height: 1.05;
-  font-size: 3.6cqw;
-  text-transform: uppercase;
-  transform: rotate(-4deg) skewX(-8deg);
-}
-.title-text span {
-  background: linear-gradient(180deg, #fff6a0 0%, var(--p1) 45%, #ff8a1a 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0.22cqw 0 0 var(--p2)) drop-shadow(-0.22cqw 0 0 var(--p2)) drop-shadow(0 0.22cqw 0 var(--p2))
-    drop-shadow(0 -0.22cqw 0 var(--p2)) drop-shadow(0.35cqw 0.35cqw 0 var(--ink));
-}
-.title-text span:last-child {
-  font-size: 4.6cqw;
-}
-
-/* ------------------------------------------------------------ carousel */
+.heading { position:absolute; top:.2cqw; width:43cqw }
 .carousel {
   display: flex;
   align-items: center;
   gap: 0.6cqw;
-  margin-top: 6cqw;
+  margin-top: 16cqw;
 }
 .side {
   display: flex;
@@ -302,13 +254,13 @@ useMenuInput(({ any }) => {
 }
 
 .card.small .frame {
-  width: 9.5cqw;
-  height: 5.34cqw;
+  width: 12.5cqw;
+  height: 7.03cqw;
 }
 .card.small .plate {
-  font-size: 0.56cqw;
+  font-size: 0.69cqw;
   padding: 0.45cqw 0.15cqw;
-  width: 9.4cqw;
+  width: 12cqw;
 }
 .card.small:hover .frame-art {
   filter: brightness(1.25) drop-shadow(0 0 0.8cqw rgba(255, 46, 154, 0.8));
@@ -318,13 +270,13 @@ useMenuInput(({ any }) => {
   cursor: default;
 }
 .card.big .frame {
-  width: 38cqw;
-  height: 21.375cqw;
+  width: 46cqw;
+  height: 25.875cqw;
   filter: drop-shadow(0 0 1.2cqw rgba(255, 46, 154, 0.55));
 }
 .card.big .plate {
-  margin-top: -1.2cqw;
-  font-size: 1.85cqw;
+  margin-top: -2.35cqw; z-index:1;
+  font-size: 1.45cqw;
   padding: 1cqw 2cqw;
   min-width: 36cqw;
   border-width: 0.4cqw;
@@ -380,7 +332,7 @@ useMenuInput(({ any }) => {
   display: flex;
   align-items: center;
   gap: 1.5cqw;
-  margin-top: 0.8cqw;
+  margin-top:0;
 }
 .arrow {
   font-family: var(--font);
@@ -434,9 +386,9 @@ useMenuInput(({ any }) => {
 .side.slide {
   animation: side-in 0.3s ease-out;
 }
-/* the burst behind the title breathes */
-.burst {
-  animation: burst-breathe 1.6s ease-in-out infinite alternate;
+.actions .playable {
+  background:transparent url('/assets/ui/event/pick.webp') center/100% auto no-repeat;
+  border:0; box-shadow:none; width:27cqw; height:5cqw; font-size:0; outline:none;
 }
 /* confirmed */
 .card.big.chosen .frame {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { eventArt } from '@/game/assets/interface'
+import { onBeforeUnmount, onMounted } from 'vue'
 import { audioManager } from '@/game/audio/audio-manager'
 import { arenaMusic } from '@/game/audio/sounds'
 import { PLAYER_SLOTS } from '@/game/core/types'
@@ -7,24 +8,18 @@ import { getFighter } from '@/game/fighters/registry'
 import { hasMenu } from '@/game/input/actions'
 import { prepareFighterArt } from '@/game/render/fight-art'
 import FighterPreview from '../components/FighterPreview.vue'
-import PixelNumber from '../components/PixelNumber.vue'
 import { net } from '@/game/net/connection'
 import { app, go } from '../store'
 import { useMenuInput } from '../use-menu-input'
 
-/** time for the slide-in + VS slam before the countdown starts */
-const INTRO_MS = 1200
-/** duration of each countdown number */
-const STEP_MS = 1000
-const COUNT_FROM = 3
+// Countdown runs on the arena clock, so skipping the intro never skips a cue.
+const INTRO_MS = 1700
 
 const isOnline = app.mode === 'online'
 const labels: [string, string] = app.mode === 'ai' ? ['PLAYER 1', 'AI'] : ['PLAYER 1', 'PLAYER 2']
 if (isOnline) labels[net.localSlot] += ' · ВЫ'
 const defs = [getFighter(app.selection[0]), getFighter(app.selection[1])] as const
 
-/** 0 = countdown not started yet */
-const count = ref(0)
 let timer = 0
 let done = false
 
@@ -36,17 +31,6 @@ function proceed(): void {
   go('fight') // the fight session crossfades from the VS track into the fight music
 }
 
-function tick(n: number): void {
-  if (done) return
-  if (n === 0) {
-    proceed()
-    return
-  }
-  count.value = n
-  audioManager.call('countdown')
-  timer = window.setTimeout(() => tick(n - 1), STEP_MS)
-}
-
 onMounted(() => {
   for (const def of defs) {
     audioManager.prepareFighter(def.id)
@@ -54,7 +38,7 @@ onMounted(() => {
   }
   audioManager.playMusic('vs', { loop: false })
   audioManager.prepareMusic(arenaMusic(app.location))
-  timer = window.setTimeout(() => tick(COUNT_FROM), INTRO_MS)
+  timer = window.setTimeout(proceed, INTRO_MS)
 })
 
 onBeforeUnmount(() => window.clearTimeout(timer))
@@ -75,9 +59,8 @@ useMenuInput(({ any }) => {
       <div class="name">{{ defs[slot].name }}</div>
       <div class="archetype">{{ defs[slot].profile.archetype }}</div>
     </div>
-    <div class="slash" />
+    <img class="slash" :src="eventArt('divider')" alt="" />
     <div class="vs title">VS</div>
-    <div v-if="count > 0" :key="count" class="count"><PixelNumber :value="count" /></div>
     <p v-if="!isOnline" class="hint skip">Enter / A — пропустить</p>
   </div>
 </template>
@@ -136,11 +119,8 @@ useMenuInput(({ any }) => {
   position: absolute;
   left: 50%;
   top: -10%;
-  bottom: -10%;
-  width: 0.5cqw;
-  transform: translateX(-50%) rotate(8deg);
-  background: linear-gradient(180deg, #fff, var(--p1), var(--p2), #fff);
-  box-shadow: 0 0 2cqw #fff;
+  height:120%;
+  transform:translateX(-50%) rotate(8deg);
 }
 .vs {
   position: absolute;
@@ -149,15 +129,6 @@ useMenuInput(({ any }) => {
   font-size: 9cqw;
   transform: translate(-50%, -50%) rotate(-6deg);
   animation: slam 0.5s 0.3s cubic-bezier(0.2, 1.8, 0.4, 1) both;
-}
-.count {
-  position: absolute;
-  top: 72%;
-  left: 50%;
-  font-size: 9cqw; /* digit height */
-  line-height: 1;
-  transform: translate(-50%, -50%);
-  animation: count 0.4s cubic-bezier(0.2, 1.8, 0.4, 1) both;
 }
 .skip {
   position: absolute;
@@ -177,12 +148,6 @@ useMenuInput(({ any }) => {
     opacity: 0;
   }
 }
-@keyframes count {
-  from {
-    transform: translate(-50%, -50%) scale(2.2);
-    opacity: 0;
-  }
-}
 @keyframes slam {
   from {
     transform: translate(-50%, -50%) rotate(-6deg) scale(3);
@@ -192,8 +157,7 @@ useMenuInput(({ any }) => {
 @media (prefers-reduced-motion: reduce) {
   .side.p1,
   .side.p2,
-  .vs,
-  .count {
+  .vs {
     animation-duration: 0.01s;
   }
 }

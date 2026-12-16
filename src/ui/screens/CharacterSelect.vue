@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { eventArt } from '@/game/assets/interface'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { fighterAssetUrl } from '@/game/assets/atlas'
 import { audioManager } from '@/game/audio/audio-manager'
@@ -444,7 +445,8 @@ function clickFighter(slot: PlayerSlot, i: number): void {
 </script>
 
 <template>
-  <div class="screen select" :class="{ chosen: bothReady }">
+  <div class="screen select" :class="{ chosen: bothReady, pairing: !connected(0) && !connected(1) }">
+    <img v-if="!connected(0) && !connected(1)" class="pair-brand" :src="eventArt('brand')" alt="Event Fighter" />
     <div
       v-for="slot in PLAYER_SLOTS"
       :key="slot"
@@ -455,7 +457,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
       <div v-if="seats[slot].ready" class="ready-flash" />
 
       <div :key="`${slot}-${denied[slot]}`" class="stage-panel" :class="{ shake: denied[slot] > 0 }">
-        <img class="panel-art" :src="slot === 0 ? PANEL_P1 : PANEL_P2" alt="" draggable="false" />
+        <img v-if="connected(slot)" class="panel-art" :src="slot === 0 ? PANEL_P1 : PANEL_P2" alt="" draggable="false" />
 
         <!-- AI roulette: only the face of the slot under the cursor, centred -->
         <div v-if="rolling && slot === 1" :key="`roll-${seats[slot].cursor}`" class="roll-face">
@@ -482,8 +484,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
           </div>
           <!-- final layout: big "your choice" banner above the name -->
           <div v-if="bothReady" class="choice-wrap">
-            <img class="name-art" :src="slot === 0 ? NAME_P1 : NAME_P2" alt="" draggable="false" />
-            <span class="choice-text">Ваш выбор</span>
+            <img class="name-art" :src="eventArt('chosen' + (slot + 1))" alt="Ваш выбор" draggable="false" />
           </div>
           <div :key="`card-${seats[slot].cursor}`" class="info">
             <ShapePlate v-for="row in stats(slot)" :key="row.label" shape="stat" class="stat-row" fill="#141033" :stroke="accent(slot)">
@@ -513,16 +514,17 @@ function clickFighter(slot: PlayerSlot, i: number): void {
         </template>
 
         <div v-else class="join">
-          <div class="join-title" :style="{ color: accent(slot) }">Игрок {{ slot + 1 }}</div>
+          <img :src="eventArt('pad' + (slot + 1))" alt="" />
           <p>Нажмите любую кнопку<br />на геймпаде или клавиатуре</p>
           <p class="join-hint">WASD + J K L &nbsp;·&nbsp; стрелки + Num1–5</p>
-          <button class="btn ghost" @click="openOptions('controls')">Управление</button>
+          <button class="btn comic" @click="openOptions('controls')">Управление</button>
         </div>
         <!-- the lightning ring drawn again on top: the info plates tuck under it -->
-        <img class="panel-frame" :src="slot === 0 ? PANEL_P1_FRAME : PANEL_P2_FRAME" alt="" draggable="false" />
+        <img v-if="connected(slot)" class="panel-frame" :src="slot === 0 ? PANEL_P1_FRAME : PANEL_P2_FRAME" alt="" draggable="false" />
       </div>
 
-      <ShapePlate shape="tag" class="player-tag" fill="#141033" :stroke="accent(slot)" :flip="slot === 1">
+      <img v-if="seatTag(slot).startsWith('PLAYER')" class="player-tag artwork" :src="eventArt('player' + (slot + 1))" :alt="seatTag(slot)" />
+      <ShapePlate v-else shape="tag" class="player-tag" fill="#141033" :stroke="accent(slot)" :flip="slot === 1">
         <span class="tag-text" :style="{ color: accent(slot) }">{{ seatTag(slot) }}</span>
       </ShapePlate>
 
@@ -562,14 +564,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
       </template>
     </div>
 
-    <div class="divider" aria-hidden="true">
-      <svg class="divider-burst" viewBox="0 0 100 100">
-        <polygon
-          points="50,0 56,38 78,10 62,42 100,50 62,58 78,90 56,62 50,100 44,62 22,90 38,58 0,50 38,42 22,10 44,38"
-          fill="#fff"
-        />
-      </svg>
-    </div>
+    <img class="divider" :src="eventArt('divider')" alt="" />
     <button
       v-if="!vsAi && !isOnline"
       class="swap"
@@ -1069,49 +1064,26 @@ function clickFighter(slot: PlayerSlot, i: number): void {
 /* ------------------------------------------------------- join (no device) */
 .join {
   position: absolute;
-  inset: 22% 18%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.8cqw;
-  text-align: center;
-  font-size: 0.95cqw;
-  line-height: 1.8;
-  color: #fff;
-  text-shadow: 0.15cqw 0.15cqw 0 #0b0614;
+  inset:0;
+  display:flex;
+  align-items:center;
+  flex-direction:column;
+  text-align:center;
+  line-height:1.6;
+  font-size:1cqw;
 }
-.join p {
-  margin: 0;
-}
-.join-title {
-  font-size: 1.8cqw;
-}
-.join-hint {
-  font-size: 0.65cqw;
-}
-
-/* ------------------------------------------------------------ divider */
-.divider {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  bottom: 0;
-  width: 0.55cqw;
-  transform: translateX(-50%);
-  background: linear-gradient(90deg, var(--p1), #fff 35%, #fff 65%, var(--p2));
-  box-shadow: 0 0 1.4cqw #fff;
-  pointer-events: none;
-}
-.divider-burst {
-  position: absolute;
-  left: 50%;
-  top: 24.5cqw;
-  width: 9cqw;
-  height: 13cqw;
-  transform: translate(-50%, -50%);
-  filter: drop-shadow(0 0 0.6cqw #fff) drop-shadow(0 0 1.4cqw var(--p2));
-}
+.join img { width:100%; height:100%; object-fit:contain; flex:none }
+.join p { position:absolute; top:68%; margin:0 }
+.join .join-hint { top:80%; font-size:.72cqw; color:var(--muted) }
+.join button { flex:none; margin-top:1cqw }
+.pair-brand { position:absolute; top:1cqw; left:35%; width:30%; z-index:2; pointer-events:none }
+.pairing .stage-panel { top:15cqw; width:42cqw; left:4cqw; height:28.2cqw }
+.pairing .player-tag { top:11cqw }
+.pairing .left .player-tag { left:40% }
+.pairing .right .player-tag { left:60% }
+.pairing .join button { margin-top:2cqw }
+.divider { position:absolute; left:50%; height:100%; transform:translateX(-50%); pointer-events:none }
+.player-tag.artwork { height:6.8cqw; margin-top:-1.45cqw }
 
 /* -------------------------------------------------------------- misc */
 .swap {
@@ -1416,28 +1388,7 @@ function clickFighter(slot: PlayerSlot, i: number): void {
 .right .choice-wrap {
   left: 2cqw;
 }
-.choice-text {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  white-space: nowrap;
-  font-size: 2.1cqw;
-  text-transform: uppercase;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0.16cqw 0 0 #0b0614) drop-shadow(-0.16cqw 0 0 #0b0614) drop-shadow(0 0.16cqw 0 #0b0614)
-    drop-shadow(0 -0.16cqw 0 #0b0614);
-}
-.left .choice-text {
-  left: 52.9%;
-  top: 27.4%;
-  background-image: linear-gradient(180deg, #fff6a0 0%, #ffc21a 50%, #ff8a1a 100%);
-}
-.right .choice-text {
-  left: 47.4%;
-  top: 27.9%;
-  background-image: linear-gradient(180deg, #ffffff 0%, #ffb8ea 50%, #ff2ea8 100%);
-}
+.choice-wrap .name-art { margin-top:-1.6cqw; }
 /* VS in the middle of the divider */
 .vs-badge {
   position: absolute;

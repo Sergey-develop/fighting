@@ -5,8 +5,8 @@
  */
 :root {
   --ink: #120a24;
-  --panel: #1a1238;
-  --panel-2: #241a4d;
+  --panel: #0b1330;
+  --panel-2: #131d43;
   --p1: #ffd21f;
   --p1-deep: #f2a50c;
   --p2: #ff2e9a;
@@ -67,7 +67,7 @@ body {
   content: '';
   position: absolute;
   inset: 0;
-  background: rgba(10, 6, 28, 0.55);
+  background: linear-gradient(128deg,#170b2cb8,#080f28da);
   pointer-events: none;
 }
 
@@ -75,8 +75,8 @@ body {
 .panel {
   position: relative;
   background: var(--panel);
-  border: 0.3cqw solid var(--ink);
-  box-shadow: inset 0 0 0 0.25cqw rgba(255, 255, 255, 0.08);
+  border: .22cqw solid #ffcd17;
+  box-shadow: 0 0 0 .3cqw #07081c, inset 0 0 0 .2cqw #202b58;
 }
 
 .title {
@@ -85,6 +85,9 @@ body {
   text-shadow:
     0.25cqw 0.25cqw 0 var(--p2),
     0.5cqw 0.5cqw 0 var(--ink);
+  -webkit-text-stroke:.37cqw #100623;
+  paint-order:stroke fill;
+  text-transform:uppercase;
   letter-spacing: 0.1cqw;
   text-align: center;
   line-height: 1.25;
@@ -155,3 +158,26 @@ body {
     transition: none;
   }
 }
+
+.btn.comic {
+  position:relative;
+  border:0;
+  background:transparent url('/assets/ui/event/normal.webp') center / 100% auto no-repeat;
+  color:white;
+  box-shadow:none;
+  width:29cqw;
+  height:5.25cqw;
+  padding:0 2cqw;
+  white-space:nowrap;
+  line-height:1;
+  text-shadow:0 .14cqw #0a0321;
+}
+.btn.comic:is(.focused,:focus-visible,:hover):not(:disabled) {
+  background-image:url('/assets/ui/event/active.webp');
+  color:#110a26;
+  text-shadow:none;
+  outline:none;
+  filter:none;
+  transform:scale(1.055);
+}
+.btn.comic:active:not(:disabled) { transform:scale(.97) }

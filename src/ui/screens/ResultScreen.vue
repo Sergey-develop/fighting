@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { eventArt } from '@/game/assets/interface'
 import { computed, ref } from 'vue'
 import { fighterAssetUrl } from '@/game/assets/atlas'
 import { audioManager } from '@/game/audio/audio-manager'
@@ -64,21 +65,20 @@ function portrait(slot: PlayerSlot): string {
 
 <template>
   <div class="screen dim result">
-    <h1 v-if="result" class="title headline" :class="result.winner === 0 ? 'p1-color' : 'p2-color'">
-      {{ labels[result.winner] }} WINS
-    </h1>
     <div v-if="result" class="cards">
       <div
         v-for="slot in PLAYER_SLOTS"
         :key="slot"
-        class="card panel"
+        class="card"
         :class="[slot === 0 ? 'p1' : 'p2', { winner: result.winner === slot }]"
       >
-        <div class="sprite">
-          <FighterPreview :fighter-id="result.fighters[slot]" :pose="result.winner === slot ? 'win' : 'idle'" :flip="slot === 1" />
+        <img class="frame" :src="eventArt('result' + (slot + 1))" alt="" />
+        <div v-if="result.winner === slot" class="champion">
+          <FighterPreview :fighter-id="result.fighters[slot]" pose="win" :flip="slot === 1" />
         </div>
-        <img class="face" :src="portrait(slot)" alt="" draggable="false" />
-        <div class="verdict">{{ result.winner === slot ? 'WIN!' : 'LOSE' }}</div>
+        <img v-else class="face" :src="portrait(slot)" alt="" draggable="false" />
+        <img class="verdict" :src="eventArt(result.winner === slot ? 'win' + (slot + 1) : 'lose')"
+          :alt="result.winner === slot ? 'WIN!' : 'LOSE'" />
         <div class="who">{{ labels[slot] }} · {{ getFighter(result.fighters[slot]).name }}</div>
         <div class="score"><PixelNumber :value="result.wins[slot]" /></div>
         <div class="sub">раундов выиграно</div>
@@ -96,7 +96,7 @@ function portrait(slot: PlayerSlot): string {
       <button
         v-for="(item, i) in items"
         :key="item.label"
-        class="btn"
+        class="btn comic"
         :class="{ focused: focus === i, pink: i === 0, ghost: i > 0 }"
         @mouseenter="focus = i"
         @click="activate(i)"
@@ -108,88 +108,21 @@ function portrait(slot: PlayerSlot): string {
 </template>
 
 <style scoped>
-.result {
-  justify-content: center;
-  gap: 1.8cqw;
-}
-.headline {
-  position: relative;
-  font-size: 4.2cqw;
-  margin: 0;
-}
-.cards {
-  position: relative;
-  display: flex;
-  gap: 4cqw;
-}
-.card {
-  width: 30cqw;
-  padding: 1.5cqw;
-  text-align: center;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-areas:
-    'sprite face'
-    'sprite verdict'
-    'who who'
-    'score score'
-    'sub sub';
-  align-items: center;
-  gap: 0.6cqw;
-}
-.card.p1 {
-  border-color: var(--p1);
-}
-.card.p2 {
-  border-color: var(--p2);
-}
-.card:not(.winner) {
-  filter: saturate(0.4) brightness(0.8);
-}
-.sprite {
-  grid-area: sprite;
-  height: 16cqw;
-}
-.face {
-  grid-area: face;
-  width: 7cqw;
-  justify-self: center;
-}
-.verdict {
-  grid-area: verdict;
-  font-size: 2.6cqw;
-}
-.p1 .verdict,
-.p1 .score {
-  color: var(--p1);
-}
-.p2 .verdict,
-.p2 .score {
-  color: var(--p2);
-}
-.card:not(.winner) .verdict {
-  color: #c9cbe0;
-}
-.who {
-  grid-area: who;
-  font-size: 0.8cqw;
-}
-.score {
-  grid-area: score;
-  font-size: 5cqw; /* digit height */
-  line-height: 1;
-}
-.sub {
-  grid-area: sub;
-  font-size: 0.65cqw;
-  color: var(--muted);
-}
-.stats {
-  position: relative;
-}
-.buttons {
-  position: relative;
-  display: flex;
-  gap: 1.5cqw;
+.cards { position:relative; display:flex; width:100%; justify-content:space-around }
+.card { position:relative; width:44cqw; height:44cqw; text-align:center; color:var(--p1) }
+.p2 { color:var(--p2) }
+.frame { width:100%; height:100% }
+.champion { position:absolute; inset:0 19% 46% }
+.face { position:absolute; left:23%; top:5%; width:54%; height:45%; object-fit:contain; filter:drop-shadow(.2cqw .25cqw #08051c) }
+.card:not(.winner) .face { filter:grayscale(.7) }
+.verdict { position:absolute; top:41%; width:66%; left:17%; height:25%; object-fit:contain }
+.who,.score,.sub { position:absolute; width:100%; top:68%; font-size:1.16cqw; text-transform:uppercase }
+.score { top:73%; font-size:5.2cqw }
+.sub { top:87%; color:white; font-size:.8cqw }
+.stats { position:relative; margin:.6cqw auto 1cqw; font-size:.9cqw; color:white }
+.buttons { display:flex; position:relative; gap:1.5cqw }
+@media (prefers-reduced-motion:no-preference) {
+  .verdict { animation:slam .35s cubic-bezier(.15,.9,.2,1.3) }
+  @keyframes slam { from { transform:scale(1.7); opacity:0 } }
 }
 </style>

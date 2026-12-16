@@ -34,8 +34,13 @@ it('reuses countdown art for all ten finishers without loading images or paintin
   } as unknown as CanvasRenderingContext2D
   const createElement = vi.fn(() => ({ getContext: () => ctx }))
   vi.stubGlobal('document', { createElement, fonts: { load: async () => [] } })
+  const warmed = FIGHTERS.map(def => prepareFighterArt(def))
+  await Promise.all(FIGHTERS.map(def => loadAtlas(def.assetDir)))
+  const requestCount = requests.length
   for (const def of FIGHTERS) {
     const art = prepareFighterArt(def)
+    expect(art).toBe(warmed[FIGHTERS.indexOf(def)])
+    expect(requests).toHaveLength(requestCount)
     const atlas = await loadAtlas(def.assetDir)
     const icon = art.icons.get(def.special.animation.effect!.style)
     expect(art.intro && art.finish && art.nameArt && icon).toBeDefined()

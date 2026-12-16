@@ -5,7 +5,7 @@ import App from './App.vue'
 import { audioManager } from './game/audio/audio-manager'
 import { inputManager } from './game/input/input-manager'
 
-inputManager.attach()
+import { preload } from './game/assets/preload'
 // browsers only allow audio after a user gesture
 const unlock = (): void => audioManager.unlock()
 window.addEventListener('pointerdown', unlock)
@@ -22,4 +22,24 @@ document.addEventListener('pointerover', (e) => {
   audioManager.play('ui-move')
 })
 
-createApp(App).mount('#app')
+async function start() {
+  const boot = document.querySelector<HTMLElement>('#boot')!
+  const output = boot.querySelector('output')!
+  const retry = boot.querySelector('button')!
+  retry.onclick = () => location.reload()
+  try {
+    await preload(percent => {
+      boot.style.setProperty('--rest', (100 - percent) + '%')
+      output.value = percent + '%'
+    })
+    await new Promise(requestAnimationFrame)
+    inputManager.attach()
+    createApp(App).mount('#app')
+    boot.remove()
+  } catch (e) {
+    console.error(e)
+    boot.querySelector('span')!.textContent = 'Ошибка загрузки'
+    retry.hidden = false
+  }
+}
+void start()

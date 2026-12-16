@@ -116,11 +116,11 @@ useMenuInput(({ any }) => {
             {{ online.status === 'waiting' ? online.code : '·····' }}
           </button>
           <p class="hint small">{{ copied ? 'Скопировано!' : 'Нажмите на код, чтобы скопировать' }}</p>
-          <button class="btn ghost" @click="cancel">Отмена</button>
+          <button class="btn comic ghost" @click="cancel">Отмена</button>
         </template>
         <template v-else>
           <p class="label">Вы будете Игроком 1 и выберете локацию.</p>
-          <button class="btn" :disabled="busy" @click="create">Создать</button>
+          <button class="btn comic" :disabled="busy" @click="create">Создать</button>
         </template>
       </section>
 
@@ -140,10 +140,10 @@ useMenuInput(({ any }) => {
           @keydown.enter="join"
           @keydown.esc="input?.blur()"
         />
-        <button v-if="online.role === 'guest' && (online.status === 'connecting' || online.status === 'linking')" class="btn ghost" @click="cancel">
+        <button v-if="online.role === 'guest' && (online.status === 'connecting' || online.status === 'linking')" class="btn comic ghost" @click="cancel">
           Отмена
         </button>
-        <button v-else class="btn pink" :disabled="!canJoin" @click="join">Подключиться</button>
+        <button v-else class="btn comic pink" :disabled="!canJoin" @click="join">Подключиться</button>
       </section>
     </div>
 
@@ -154,7 +154,7 @@ useMenuInput(({ any }) => {
     <p class="hint note">
       Игра идёт напрямую между браузерами или через сервер-ретранслятор. Управление: WASD или стрелки, любой геймпад, на телефоне — кнопки на экране.
     </p>
-    <button class="btn ghost back" @click="back">Назад</button>
+    <button class="btn comic ghost back" @click="back">Назад</button>
     <span class="build">сборка {{ BUILD }}</span>
   </div>
 </template>
@@ -184,6 +184,7 @@ useMenuInput(({ any }) => {
   gap: 1.2cqw;
   text-align: center;
 }
+.card .btn { width:24cqw; height:4.5cqw; font-size:1cqw }
 .card.host {
   border-color: var(--p1);
 }

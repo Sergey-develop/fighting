@@ -1,4 +1,4 @@
-import type { SpriteAtlas } from '../assets/atlas'
+import { getBackground, type SpriteAtlas } from '../assets/atlas'
 import { drawCharge, drawCutIn, drawImpact } from './super-art'
 import { BREAK_TICK, END_TICK, type Fatality } from '../rounds/fatality'
 import { drawFinalBurst, drawFinalTitle, drawTiles } from './fatality'
@@ -17,6 +17,7 @@ import { drawStrike, prepareRig } from './strike-rig'
 import { drawCreatorVictory } from './creator-victory'
 
 const ARENA = COMBAT_CONFIG.arena
+const backgrounds = new WeakMap<HTMLImageElement, HTMLCanvasElement>()
 
 /** overshooting ease for things that pop out (beams, pillars) */
 function easeOutBack(x: number): number {
@@ -49,13 +50,18 @@ export class Renderer {
     this.art = [prepareFighterArt(defs[0]), prepareFighterArt(defs[1])]
     prepareRig(defs[0], atlases[0])
     prepareRig(defs[1], atlases[1])
-    canvas.width = ARENA.width
-    canvas.height = ARENA.height
+    // Keep physics in arena units. Don't rasterise a full HD surface for a small viewport.
+    const viewport = Math.min(window.innerWidth, window.innerHeight * 16 / 9)
+    const units = Math.min(120, Math.max(40, Math.ceil(viewport * window.devicePixelRatio / 16)))
+    if (canvas.width !== units * 16) canvas.width = units * 16
+    if (canvas.height !== units * 9) canvas.height = units * 9
     const ctx = canvas.getContext('2d', { alpha: false })
     if (!ctx) throw new Error('2D canvas not supported')
     this.ctx = ctx
-    ctx.imageSmoothingQuality = 'high'
-    if (stageImage) {
+    ctx.imageSmoothingQuality = 'low'
+    this.resetCamera()
+    if (stageImage) this.sceneImage = getBackground(stageImage) ?? null
+    if (stageImage && !this.sceneImage) {
       const img = new Image()
       img.onload = () => {
         this.sceneImage = img
@@ -65,9 +71,16 @@ export class Renderer {
     }
   }
 
+  private resetCamera() {
+    const scale = this.canvas.width / ARENA.width
+    this.ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  }
+
   // ------------------------------------------------------------ background
 
   private buildBackground(): HTMLCanvasElement {
+    const cached = this.sceneImage && backgrounds.get(this.sceneImage)
+    if (cached) return cached
     const c = document.createElement('canvas')
     c.width = ARENA.width
     c.height = ARENA.height
@@ -80,6 +93,7 @@ export class Renderer {
       const w = img.width * s
       const h = img.height * s
       g.drawImage(img, (c.width - w) / 2, c.height - h, w, h)
+      backgrounds.set(img, c)
       return c
     }
     const sky = g.createLinearGradient(0, 0, 0, ARENA.floorY)
@@ -156,7 +170,7 @@ export class Renderer {
     const overhead = a.y > 48 || b.y > 48
     if (panel && overhead) {
       ctx.save()
-      ctx.resetTransform()
+      this.resetCamera()
       drawCutIn(ctx, lead, fx[lead.slot].specialAge, face, this.art[lead.slot].nameArt)
       ctx.restore()
     }
@@ -245,7 +259,14 @@ export class Renderer {
 
   private drawFighter(f: Fighter, alpha: number, fx: FighterFx): void {
     const atlas = this.atlases[f.slot]
-    const x = this.screenX(f, alpha) + fx.ox
+    // Continue the caster's recoil through contact, even while the combat clock
+    // holds the release pose. Physics, collision and online timing stay unchanged.
+    let recoil = 0
+    if (!this.reducedMotion && f.attack?.kind === 'special' && f.hitstop > 0) {
+      const progress = Math.max(0, f.hitstop - alpha) / f.attack.hitstop
+      recoil = -f.facing * 14 * Math.sin(Math.PI * progress)
+    }
+    const x = this.screenX(f, alpha) + fx.ox + recoil
     const y = this.screenY(f, alpha) + fx.oy
     const scale = f.def.spriteScale
     if (f.def.id === 'creator' && f.state === 'WIN') {

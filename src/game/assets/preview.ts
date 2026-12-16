@@ -4,7 +4,7 @@ import type { FighterDefinition } from '../fighters/types'
 const strips = import.meta.glob<string>('./previews/*.webp', { eager: true, query: '?url', import: 'default' })
 const previews = new Map<string, Promise<SpriteAtlas>>()
 
-/** Small idle strips have a shared foot anchor. The full atlas is only needed after confirmation. */
+/** Small idle strips have a shared foot anchor and keep preview draws cheap. */
 export function loadPreview(def: FighterDefinition): Promise<SpriteAtlas> {
   const cached = previews.get(def.assetDir)
   if (cached) return cached

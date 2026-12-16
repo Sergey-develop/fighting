@@ -160,7 +160,6 @@ function restart(): void {
   <div class="screen fight">
     <canvas ref="canvas" class="arena" />
     <FightHud v-if="session" :bridge="session.hud" :fighter-ids="app.selection" :labels="labels" />
-    <div v-if="!session && !error" class="loading title">ЗАГРУЗКА...</div>
     <div v-if="error" class="error panel">
       <p>{{ phase === 'blocked' && session ? 'Бой не может начаться' : 'Не удалось загрузить бой' }}</p>
       <pre>{{ error }}</pre>
@@ -257,10 +256,6 @@ function restart(): void {
   width: 100%;
   height: 100%;
   display: block;
-}
-.loading {
-  margin: auto;
-  font-size: 2.5cqw;
 }
 .error {
   margin: auto;

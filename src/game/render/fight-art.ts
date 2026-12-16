@@ -15,13 +15,13 @@ export interface FighterArt {
   finish?: HTMLCanvasElement
 }
 
-// Keep only the current pair between the VS countdown and the arena.
+// The entire roster stays warm across selection, rematches and gallery replays.
+const ready = new WeakMap<FighterArt, Promise<unknown>>()
 const prepared = new Map<string, FighterArt>()
 function preloadImage(def: FighterDefinition, file: string) {
   const image = new Image()
   image.decoding = 'async'
   image.src = fighterAssetUrl(def.assetDir, file)
-  void image.decode?.().catch(() => {})
   return image
 }
 
@@ -36,20 +36,19 @@ function sprite(w: number, h: number, paint: (ctx: Paint) => void) {
   return canvas
 }
 
-/** Start on VS. The renderer reuses the same work even if the intro is skipped. */
+export async function warmFighter(def: FighterDefinition) {
+  const art = prepareFighterArt(def)
+  await Promise.all([ready.get(art), ...[art.face, ...art.portraits].map(image => image.decode())])
+}
+
 export function prepareFighterArt(def: FighterDefinition): FighterArt {
   const cached = prepared.get(def.id)
-  if (cached) {
-    prepared.delete(def.id)
-    prepared.set(def.id, cached)
-    return cached
-  }
+  if (cached) return cached
   const art: FighterArt = {
     icons: new Map(),
     face: preloadImage(def, 'face-' + def.portraits.select + '.webp'),
     portraits: [...new Set([def.portraits.normal, def.portraits.hurt, def.portraits.ko])].map(i => preloadImage(def, 'portrait-' + i + '.webp')),
   }
-  if (prepared.size >= 2) prepared.delete(prepared.keys().next().value!)
   prepared.set(def.id, art)
   for (const move of [...Object.values(def.attacks), def.special]) {
     const effect = move.animation.effect
@@ -65,12 +64,12 @@ export function prepareFighterArt(def: FighterDefinition): FighterArt {
   }
   const label = ('FINISH HIM! FATALITY ' + def.name + ' ' + def.special.name).toUpperCase()
   const fonts = document.fonts?.load('138px "Press Start 2P"', label)
-  void Promise.resolve(fonts).catch(() => {}).then(() => {
+  const banners = Promise.resolve(fonts).catch(() => {}).then(() => {
     art.nameArt = sprite(900, 112, c => paintSkillName(c, def))
     art.intro = sprite(1620, 240, c => paintBanner(c, false, def))
     art.finish = sprite(1620, 320, c => paintBanner(c, true, def))
   })
-  prepareTiles(def)
+  ready.set(art, Promise.all([banners, prepareTiles(def)]))
   return art
 }
 

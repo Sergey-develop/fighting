@@ -1,3 +1,4 @@
+import { loadedArt } from '../assets/interface'
 import { loadAtlas, type AtlasFrame } from '../assets/atlas'
 import type { FighterArt } from './fight-art'
 import type { Fighter } from '../combat/fighter'
@@ -18,7 +19,7 @@ const grids = new WeakMap<AtlasFrame, ReturnType<typeof tileGrid>>()
 
 export function prepareTiles(def: FighterDefinition) {
   // loadAtlas shares its promise with the VS fighter previews and fight session.
-  void loadAtlas(def.assetDir).then(atlas => {
+  return loadAtlas(def.assetDir).then(atlas => {
     prepareRig(def, atlas)
     const ko = def.animations.ko
     for (const index of ko.frames) {
@@ -44,7 +45,7 @@ function tileGrid(frame: AtlasFrame) {
   return tiles
 }
 
-export function drawTiles(c: Paint, image: HTMLImageElement, frame: AtlasFrame, age: number, color: string) {
+export function drawTiles(c: Paint, image: CanvasImageSource, frame: AtlasFrame, age: number, color: string) {
   const t = age - BREAK_TICK
   if (t >= 28) return
   let grid = grids.get(frame)
@@ -132,11 +133,13 @@ export function drawFinalTitle(c: Paint, t: number, hero: Fighter, reduced: bool
   c.save()
   c.globalAlpha = fade * unit((beat + 1) / 3)
   c.translate(width / 2, height * .32)
-  c.transform(1, -.042, -.18, 1, 0, 0)
+  const badge = finish && loadedArt(hero.slot === 0 ? 'fatality1' : 'fatality2')
+  if (!badge) c.transform(1, -.042, -.18, 1, 0, 0)
   const zoom = reduced ? 1 : finish ? 1 + .68 * (1 - ease(beat / 6)) : .72 + .28 * ease(beat / 5)
   c.scale(zoom, zoom)
   const image = finish ? art.finish : art.intro
-  if (image) c.drawImage(image, -image.width / 2, -image.height / 2)
+  if (badge) c.drawImage(badge, -570, -190, 1140, 380)
+  else if (image) c.drawImage(image, -image.width / 2, -image.height / 2)
   else paintBanner(c, finish, hero.def)
   c.restore()
 }

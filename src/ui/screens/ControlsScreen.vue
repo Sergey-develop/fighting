@@ -246,7 +246,7 @@ useMenuInput(({ any }) => {
       </section>
     </div>
     <div class="footer">
-      <button class="btn pink" @click="back">Назад</button>
+      <button class="btn comic focused" @click="back">Назад</button>
     </div>
     <div v-if="message" class="message panel">{{ message }}</div>
   </div>
@@ -275,6 +275,7 @@ useMenuInput(({ any }) => {
   padding: 1.2cqw 1.5cqw;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 0.6cqw;
 }
 .player.p1 {
@@ -370,7 +371,9 @@ td {
   min-width: 0;
   padding: 0.6cqw 1.4cqw;
 }
+.footer .btn { width:21cqw; height:3.75cqw; font-size:.94cqw }
 .footer {
+  justify-content:center;
   position: relative;
   display: flex;
   align-items: center;

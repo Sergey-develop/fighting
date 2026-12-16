@@ -158,7 +158,7 @@ function stream(ctx: CanvasRenderingContext2D, e: AnimationEffect, span: number,
 /** Draw the launched portion of an atlas frame. The body is clipped separately
  * by the renderer so the throw, flight and impact never move the fighter. */
 export function drawFlight(
-  ctx: CanvasRenderingContext2D, image: HTMLImageElement, frame: AtlasFrame,
+  ctx: CanvasRenderingContext2D, image: CanvasImageSource, frame: AtlasFrame,
   f: Fighter, atk: AttackDefinition, e: AnimationEffect, cut: number,
   time: number, fade: number, glow: HTMLCanvasElement, icon?: HTMLCanvasElement, reduced = false,
 ): void {

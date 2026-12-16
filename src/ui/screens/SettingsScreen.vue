@@ -100,10 +100,10 @@ useMenuInput(({ any }) => {
           <button class="arrow" @click="row.change(1)">▶</button>
         </span>
       </div>
-      <button class="btn ghost" :class="{ focused: focus === rows.length }" @mouseenter="focus = rows.length" @click="reset">
+      <button class="btn comic ghost" :class="{ focused: focus === rows.length }" @mouseenter="focus = rows.length" @click="reset">
         {{ confirmReset ? 'Точно сбросить?' : 'Сбросить статистику' }}
       </button>
-      <button class="btn pink" :class="{ focused: focus === rows.length + 1 }" @mouseenter="focus = rows.length + 1" @click="back">
+      <button class="btn comic pink" :class="{ focused: focus === rows.length + 1 }" @mouseenter="focus = rows.length + 1" @click="back">
         Назад
       </button>
     </div>
@@ -129,6 +129,7 @@ useMenuInput(({ any }) => {
   gap: 0.8cqw;
   border-color: var(--p1);
 }
+.list .btn { align-self:center; font-size:1cqw }
 .row {
   display: flex;
   justify-content: space-between;
@@ -138,8 +139,7 @@ useMenuInput(({ any }) => {
   border: 0.15cqw solid transparent;
 }
 .row.focused {
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.05);
+  border-color:var(--p2); background:linear-gradient(100deg,#a0065f,#1d123e 75%);
 }
 .value {
   display: flex;

@@ -136,20 +136,34 @@ export class AudioManager {
   private current: MusicTrack | null = null
   /** what should be playing; survives until the AudioContext is unlocked */
   private wanted: { id: MusicId; loop: boolean } | null = null
-  private readonly musicBuffers = new Map<MusicId, Promise<AudioBuffer | null>>()
+  private unlocked = false
   private readonly loopPoints = new WeakMap<AudioBuffer, { start: number; end: number }>()
   private readonly musicEndListeners = new Set<(id: MusicId) => void>()
   volumes: AudioVolumes = { master: 0.8, music: 0.5, sfx: 0.8, synthFallback: true }
 
-  /** Create the AudioContext on the first user gesture (autoplay policy). */
-  unlock(): void {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume()
-      return
+  // Decode before the first gesture without starting playback or waiting for autoplay permission.
+  async preload(ids: readonly string[]): Promise<void> {
+    // Audio device creation can block the first tap. Set up the graph here,
+    // but wait for a genuine user gesture before playing or resuming anything.
+    if (!this.ctx) this.createContext()
+    if (!this.ctx) return
+    for (const url of Object.values(SOUND_URLS)) void this.load(url)
+    for (const name of [...CALLS, ...ids.map(id => id + '-select')]) {
+      const url = findFile(name)
+      if (url) void this.load(url)
     }
+    for (const id of ids) this.prepareFighter(id)
+    for (const id of MUSIC_IDS) {
+      const buffer = await this.loadMusic(id)
+      if (buffer) this.loopBounds(buffer)
+    }
+    await Promise.all(this.buffers.values())
+  }
+
+  private createContext(): void {
     const Ctor = window.AudioContext
     if (!Ctor) return
-    this.ctx = new Ctor()
+    try { this.ctx = new Ctor() } catch { return }
     this.sfxGain = this.ctx.createGain()
     this.sfxGain.connect(this.ctx.destination)
     this.musicBus = this.ctx.createGain()
@@ -157,13 +171,14 @@ export class AudioManager {
     this.musicBus.connect(this.duck)
     this.duck.connect(this.ctx.destination)
     this.applyVolumes()
-    // preload real files
-    for (const url of Object.values(SOUND_URLS)) if (url) void this.load(url)
-    for (const id of CALLS) {
-      const url = findFile(id)
-      if (url) void this.load(url)
-    }
-    for (const [name, url] of clips) if (name.endsWith('-select') && !name.startsWith('music-')) void this.load(url)
+  }
+
+  unlock(): void {
+    if (!this.ctx) this.createContext()
+    if (!this.ctx) return
+    if (this.ctx.state === 'suspended') void this.ctx.resume()
+    if (this.unlocked) return
+    this.unlocked = true
     const w = this.wanted
     if (w) this.playMusic(w.id, { loop: w.loop })
   }
@@ -180,9 +195,9 @@ export class AudioManager {
 
   private load(url: string): Promise<AudioBuffer | null> {
     const ctx = this.ctx
-    if (!ctx) return Promise.resolve(null)
     let task = this.buffers.get(url)
     if (!task) {
+      if (!ctx) return Promise.resolve(null)
       task = fetch(url).then(r => r.arrayBuffer()).then(data => ctx.decodeAudioData(data)).catch(() => null)
       this.buffers.set(url, task)
     }
@@ -190,6 +205,7 @@ export class AudioManager {
   }
 
   private playClip(url: string | null, fallback?: SoundId): void {
+    if (!this.unlocked) return
     const ctx = this.ctx
     const out = this.sfxGain
     if (!ctx || !out) return
@@ -246,6 +262,7 @@ export class AudioManager {
   /** One voice at a time. A super can interrupt a jab, while contact sounds
    * remain independent so even fast combos have a distinct hit on every beat. */
   playAttack(id: string, sound: SoundId): void {
+    if (!this.unlocked) return
     const ctx = this.ctx
     const out = this.sfxGain
     if (!ctx || !out || !this.volumes.sfx) return
@@ -267,6 +284,7 @@ export class AudioManager {
   }
 
   private playVoice(url: string, rank: number, fallback?: SoundId): void {
+    if (!this.unlocked) return
     const ctx = this.ctx
     const out = this.sfxGain
     if (!ctx || !out || !this.volumes.sfx) return
@@ -344,22 +362,7 @@ export class AudioManager {
 
   private loadMusic(id: MusicId): Promise<AudioBuffer | null> {
     const url = MUSIC_URLS[id]
-    const ctx = this.ctx
-    if (!url || !ctx) return Promise.resolve(null)
-    let p = this.musicBuffers.get(id)
-    if (!p) {
-      // A decoded stereo loop can exceed 40 MB. Keep just two recent tracks.
-      if (this.musicBuffers.size >= 2) {
-        const oldest = this.musicBuffers.keys().next().value
-        if (oldest) this.musicBuffers.delete(oldest)
-      }
-      p = fetch(url)
-        .then((r) => r.arrayBuffer())
-        .then((data) => ctx.decodeAudioData(data))
-        .catch(() => null)
-      this.musicBuffers.set(id, p)
-    }
-    return p
+    return url ? this.load(url) : Promise.resolve(null)
   }
 
   /** Track length in seconds, or null if there is no playable file. */
@@ -412,7 +415,7 @@ export class AudioManager {
       return
     }
     if (this.current?.id === id && !restart) return
-    if (!this.ctx) return // starts on unlock
+    if (!this.unlocked) return // starts on unlock
     void this.loadMusic(id).then((buf) => {
       if (!buf || this.wanted?.id !== id) return
       if (this.current?.id === id && !restart) return

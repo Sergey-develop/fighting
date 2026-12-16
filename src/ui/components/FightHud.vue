@@ -5,6 +5,9 @@ import type { HudBridge, HudFighter, HudSnapshot, PortraitMood } from '@/game/br
 import { PLAYER_SLOTS, type PlayerSlot } from '@/game/core/types'
 import { getFighter } from '@/game/fighters/registry'
 import PixelNumber from './PixelNumber.vue'
+import { audioManager } from '@/game/audio/audio-manager'
+import { COMBAT_CONFIG } from '@/game/core/config'
+import { eventArt } from '@/game/assets/interface'
 import HealthFrame from './HealthFrame.vue'
 
 const props = defineProps<{
@@ -111,10 +114,8 @@ const portraitUrl = (slot: PlayerSlot, mood: PortraitMood): string => {
   const d = defs[slot]
   return fighterAssetUrl(d.assetDir, `portrait-${d.portraits[mood]}.webp`)
 }
-const specialMarker = (slot: PlayerSlot): string => {
-  const max = props.bridge.snapshot.fighters[slot].energyMax
-  return `${(defs[slot].special.energyCost / max) * 100}%`
-}
+const countdown = ref(0)
+const callArt = ref('')
 
 function setText(el: HTMLElement | null, text: string): void {
   if (el && el.textContent !== text) el.textContent = text
@@ -154,12 +155,14 @@ function updateSide(slot: PlayerSlot, f: HudFighter): void {
     if (r.hpTrail) r.hpTrail.style.transform = healthOffset(hp)
   }
   const en = Math.floor((f.energy / f.energyMax) * 200) / 200
-  if (en !== c.energy) {
+  if (r.energy && (en !== c.energy || f.wins !== c.wins)) {
     c.energy = en
-    if (r.energy) {
-      r.energy.style.transform = `scaleX(${en})`
-      r.energy.classList.toggle('charged', f.energy >= f.specialCost)
-    }
+    r.energy.style.setProperty('--power', en * 100 + '%')
+    r.energy.style.setProperty('--special', Math.min(1, f.energy / f.specialCost) * 100 + '%')
+    const charged = f.energy >= f.specialCost
+    r.energy.classList.toggle('charged', charged)
+    r.energy.classList.toggle('decisive', charged && f.wins === props.bridge.snapshot.roundsToWin - 1)
+    r.energy.setAttribute('aria-valuenow', String(Math.round(en * 100)))
   }
   if (f.mood !== c.mood) {
     c.mood = f.mood
@@ -210,15 +213,12 @@ function announce(s: HudSnapshot): void {
   if (!main || !sub) return
   let text = ''
   let small = ''
+  callArt.value = ''
   switch (s.phase) {
-    case 'READY': {
-      const final = s.fighters[0].wins === s.roundsToWin - 1 && s.fighters[1].wins === s.roundsToWin - 1
-      text = final ? 'ФИНАЛ' : `ROUND ${s.round}`
-      small = 'READY'
+    case 'READY':
       break
-    }
     case 'FIGHT_TEXT':
-      text = 'FIGHT!'
+      callArt.value = 'fight'
       break
     case 'KO':
       if (!s.fatality) text = 'K.O.'
@@ -229,8 +229,8 @@ function announce(s: HudSnapshot): void {
     case 'ROUND_END':
       if (s.roundResult === 'draw' || s.roundResult === null) text = 'НИЧЬЯ'
       else {
-        text = `${props.labels[s.roundResult]}`
-        small = `${s.fighters[s.roundResult].name} берёт раунд`
+        callArt.value = 'victory'
+        small = `${props.labels[s.roundResult]} · ${s.fighters[s.roundResult].name} берёт раунд`
       }
       break
     case 'MATCH_END':
@@ -255,6 +255,9 @@ function announce(s: HudSnapshot): void {
 
 function update(s: HudSnapshot): void {
   for (const slot of PLAYER_SLOTS) updateSide(slot, s.fighters[slot])
+  const count = s.phase === 'READY' ? 3 - Math.floor(s.phaseFrame * 3 / COMBAT_CONFIG.rounds.readyFrames) : 0
+  if (count !== countdown.value && count) audioManager.call('countdown')
+  countdown.value = count
   if (s.timer !== lastTimer) {
     lastTimer = s.timer
     timerText.value = String(s.timer).padStart(2, '0')
@@ -299,12 +302,24 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
         </div>
         <div class="name"><span>{{ defs[slot].name }}</span></div>
       </div>
-      <div class="meter">
-        <div class="energy">
-          <div :ref="(el) => (sides[slot].energy = el as HTMLElement | null)" class="energy-fill" />
-          <div class="energy-mark" :style="{ left: specialMarker(slot) }" />
+      <div :ref="el => (sides[slot].energy = el as HTMLElement | null)" class="meter"
+        role="meter" :aria-label="'Энергия · ' + labels[slot]" aria-valuemin="0" aria-valuemax="100">
+        <img class="track" :src="eventArt('fatal' + (slot + 1))" alt="" />
+        <div class="segments">
+          <img v-for="i in 5" :key="i" :src="eventArt('slug' + (slot + 1))" alt="" />
         </div>
-        <span class="energy-label">ENERGY</span>
+        <div class="charge">
+          <img class="casing" :src="eventArt('charge' + (slot + 1))" alt="" />
+          <span class="cells"><i /><i /><i /></span>
+          <img class="fist" :src="eventArt('fist' + (slot + 1))" alt="" />
+        </div>
+        <div class="skull">
+          <svg viewBox="0 0 50 50" fill="white" stroke="#12091e" stroke-width="2.5">
+            <path d="M12 32C0 7 22 3 31 7Q48 11 39 32L33 34V42H18V34Z"/>
+            <path fill="#130c23" d="M14 19l8 3Q19 32 14 25ZM36 19l-8 3Q31 32 36 25ZM25 27l-2 4h4Z"/>
+            <path d="M23 37v6m5-6v6"/>
+          </svg>
+        </div>
       </div>
       <div :ref="(el) => (sides[slot].combo = el as HTMLElement | null)" class="combo">
         <div class="combo-hits"><span class="combo-word">COMBO x</span><PixelNumber :value="comboNums[slot]?.hits ?? 0" /></div>
@@ -320,7 +335,10 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
     </div>
 
     <div class="announce">
-      <div ref="announceEl" class="announce-main" />
+      <div v-if="countdown" :key="countdown" class="count" :aria-label="String(countdown)"
+        :style="{ backgroundImage: 'url(' + eventArt('count') + ')', backgroundPositionX: (3-countdown)*50 + '%' }" />
+      <img v-else-if="callArt" class="call-art" :src="eventArt(callArt)" :alt="callArt" />
+      <div v-show="!countdown && !callArt" ref="announceEl" class="announce-main" />
       <div ref="announceSubEl" class="announce-sub" />
     </div>
   </div>
@@ -364,7 +382,7 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
 .p2 .panel-art,
 .p2 .meter,
 .p2 .tag,
-.p2 .energy-label {
+.p2 .track, .p2 .segments img, .p2 .fist {
   transform: scaleX(-1);
 }
 .portrait-frame {
@@ -435,7 +453,7 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
   overflow: hidden;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 3.8% 100%);
 }
-.hp-fill, .hp-trail, .energy-fill {
+.hp-fill, .hp-trail {
   position: absolute;
   inset: 0;
   will-change: transform;
@@ -460,7 +478,7 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
   text-transform: uppercase;
   text-shadow: 0 .09cqw #050312;
 }
-.name::before, .name::after, .round::before, .round::after, .meter::before {
+.name::before, .name::after, .round::before, .round::after {
   content: '';
   position: absolute;
   clip-path: inherit;
@@ -480,55 +498,57 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
 .name span { transform: scaleX(.85); }
 .p2 .name span { transform: scaleX(-.85); }
 .meter {
-  position: absolute;
-  bottom: 1.55cqw;
-  --offset: 2cqw;
-  width: 25.4cqw;
-  height: 2.75cqw;
-  filter: drop-shadow(0 .12cqw .08cqw #090619);
+  position:absolute;
+  bottom:-1.1cqw;
+  width:40cqw;
+  height:9.8cqw;
+  --power:0%;
+  --special:0%;
+  --offset:1.2cqw;
 }
-.p1 .meter { left: var(--offset); }
-.p2 .meter { right: var(--offset); }
-.meter::before {
-  inset: 0;
-  clip-path: polygon(0 0,94% 0,100% 100%,6% 100%);
-  background: linear-gradient(115deg,#fff,var(--accent) 9%,var(--edge) 52%,var(--shine) 90%,var(--accent));
+.p1 .meter { left:var(--offset) }
+.p2 .meter { right:var(--offset) }
+.track { width:73%; height:100% }
+.segments, .cells {
+  position:absolute;
+  display:flex;
+  left:7.45%;
+  width:58%;
+  top:44.5%;
+  height:25%;
+  clip-path:inset(0 calc(100% - var(--power)) 0 0);
 }
-.energy {
-  position: absolute;
-  inset: 10% 1.7%;
-  overflow: hidden;
-  clip-path: polygon(0 0,94.9% 0,100% 100%,5.1% 100%);
-  background: linear-gradient(120deg,#211f38,#050518 60%,#23223e);
+.segments img { width:22.3%; flex:none; margin-right:-2.875%; height:100% }
+.p2 .segments img { height:76%; margin-top:1%; width:20.9%; margin-right:-1.15% }
+.charge { position:absolute; left:73%; top:34%; width:25%; height:46% }
+.casing { position:absolute; width:160%; height:160%; left:-30%; top:-30% }
+.p2 .casing { width:194%; height:174%; left:-47%; top:-37% }
+.cells {
+  top:35%; height:30%; left:39%; width:46%; gap:6%;
+  clip-path:inset(0 calc(100% - var(--special)) 0 0);
 }
-.energy-fill {
-  transform-origin: left center;
-  background: linear-gradient(var(--shine),var(--accent) 35%,var(--edge));
+.cells i { flex:1; transform:skewX(-13deg); background:linear-gradient(white,var(--accent) 42%,var(--edge)) }
+.fist { position:absolute; width:33%; height:78%; object-fit:contain; left:6%; top:12%; opacity:.78 }
+.p2 .fist { width:42%; left:2% }
+.skull {
+  display:none; position:absolute; width:12%; aspect-ratio:1; left:64%; top:32%;
+  background:var(--accent); clip-path:polygon(0 41%,25% 35%,10% 12%,37% 21%,43% 0,55% 19%,82% 1%,76% 28%,99% 23%,85% 47%,100% 59%,77% 65%,86% 93%,57% 81%,47% 100%,36% 77%,11% 93%,21% 64%,0 66%,17% 52%);
 }
-.energy-fill.charged {
-  animation: glow .6s ease-in-out infinite alternate;
+.skull svg { width:77%; margin:11.5% }
+.charged .fist { opacity:1 }
+.decisive .skull { display:block }
+@media (prefers-reduced-motion:no-preference) {
+  .charged .fist, .decisive .skull { animation:glow .55s ease-in-out infinite alternate }
 }
-.energy-mark {
-  position: absolute;
-  inset: 0 auto 0;
-  width: .18cqw;
-  background: #fff;
-  opacity: .8;
-  transform: skewX(30deg);
+@media (pointer:coarse) {
+  .meter { top:8.8cqw; --offset:11.6cqw; width:28cqw; height:6.86cqw }
 }
-.energy-label {
-  position: absolute;
-  top: -.94cqw;
-  left: .95cqw;
-  font-size: .94cqw;
-  font-style: italic;
-  color: var(--shine);
-  -webkit-text-stroke: .29cqw #070516;
-  paint-order: stroke fill;
+.count, .call-art {
+  width:43cqw; display:block; margin:-2cqw auto 0;
+  animation:pop .25s cubic-bezier(.15,.9,.2,1.3);
 }
-@media (pointer: coarse) {
-  .meter { top: 8.6cqw; --offset: 19cqw; width: 19cqw; height: 1.65cqw; }
-}
+.count { width:18cqw; aspect-ratio:1; background-size:300% 100%; clip-path:inset(0 1% 0 7%) }
+@keyframes pop { from { transform:scale(.6); opacity:0 } }
 .center {
   position: absolute;
   top: 2cqw;
@@ -711,7 +731,7 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .energy-fill.charged { animation: none; }
+  .count, .call-art { animation: none; }
   .announce-main.show,
   .callout.show,
   .combo.bump .combo-hits {

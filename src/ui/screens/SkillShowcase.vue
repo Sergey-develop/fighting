@@ -44,19 +44,6 @@ const paused = ref(false)
 const failed = ref(false)
 const frame = ref(0)
 const end = computed(() => close.value ? 70 : 126)
-let hoverTimer = 0
-function clearHover() { window.clearTimeout(hoverTimer) }
-
-// Wait for the pointer to settle so sweeping across the roster stays cheap.
-function warmMove(index: number) {
-  clearHover()
-  const fighter = roster[index]
-  if (!fighter || index === selected.value) return
-  hoverTimer = window.setTimeout(() => {
-    void loadAtlas(fighter.assetDir).catch(() => {})
-  }, 100)
-}
-
 let seek: ((frame: number) => void) | null = null
 watch(paused, (value) => { if (value) audioManager.stopVoice() }, { flush: 'sync' })
 function onVisibilityChange() {
@@ -179,7 +166,6 @@ function onKey(e: KeyboardEvent) {
 window.addEventListener('keydown', onKey)
 document.addEventListener('visibilitychange', onVisibilityChange)
 onBeforeUnmount(() => {
-  clearHover()
   document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('keydown', onKey)
   seek = null
@@ -197,7 +183,6 @@ onBeforeUnmount(() => {
       <a href="./">◀ В игру</a>
       <div class="portraits">
         <button v-for="(f,i) in roster" :key="f.id" :aria-label="f.name" :title="f.name"
-          @pointerenter="warmMove(i)" @pointerleave="clearHover" @focus="warmMove(i)" @blur="clearHover"
           :aria-pressed="i === selected" @click="selected = i">
           <img :src="fighterAssetUrl(f.assetDir, 'face-' + f.portraits.select + '.webp')" alt="" />
         </button>
@@ -225,7 +210,14 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .showcase { overflow: hidden; }
 canvas.close { transform: scale(1.38); transform-origin: 40% 91%; }
 nav { position: absolute; top: 7.3cqw; display: flex; gap: .55cqw; left: 50%; transform: translateX(-50%); }
-nav button { white-space: nowrap; padding: .58cqw .92cqw; font-size: .79cqw; }
+nav button {
+  white-space:nowrap; padding:0; width:15cqw; height:2.9cqw; font-size:.78cqw;
+  background:transparent url('/assets/ui/event/normal.webp') center/100% auto no-repeat; border:0;
+}
+nav button[aria-pressed=true], nav button:hover {
+  background:transparent url('/assets/ui/event/active.webp') center/100% auto no-repeat;
+  color:var(--ink); box-shadow:none;
+}
 .stances { position: absolute; inset: 39% 9% 11%; display: flex; justify-content: space-between; }
 .stances > div { width: 33%; }
 header, footer {
@@ -236,7 +228,7 @@ header { top: 0; background: linear-gradient(#0b0624, #120a24c9 65%, transparent
 footer { bottom: 0; background: #100a29ed; border-top: .18cqw solid var(--p2); padding-block: .75cqw; }
 button, a {
   font: inherit; color: white; text-decoration: none; text-transform: uppercase; cursor: pointer;
-  background: #231740; border: .22cqw solid #655393; padding: .8cqw; font-size: .94cqw;
+  background: #0b1431; border: .22cqw solid #433965; padding: .8cqw; font-size: .94cqw;
 }
 .toggle { background: #e62182; border-color: #ff91c9; min-width: 9.5cqw; }
 .portraits { display: flex; gap: .55cqw; transform: skewX(-7deg); }

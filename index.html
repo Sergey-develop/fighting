@@ -3,9 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Fighting</title>
+    <title>Event Fighter</title>
+    <style>
+      #boot { position:fixed; inset:0; z-index:200; display:grid; place-content:center;
+        background:radial-gradient(ellipse at 50% 46%,#261807 0%,#080609 40%,#030305 75%);
+        color:#ffda25; font:900 clamp(12px,2.1vmin,26px) Arial,sans-serif; text-transform:uppercase; }
+      #boot .mark { width:min(80vw,82vh); animation:float-brand 1.8s ease-in-out infinite alternate; }
+      #boot img { display:block; width:100%; }
+      #boot .rail { width:78%; margin:4vh auto 0; transform:skewX(-22deg); padding:.45vmin;
+        border:.25vmin solid #ffcc0c; box-shadow:.5vmin .5vmin #a50a4e; background:#090919; }
+      #boot .fill { height:1.55vmin; background:repeating-linear-gradient(90deg,transparent 0 4%,#0a0528 4% 5%),
+        linear-gradient(#fff9be,#ffda16 36%,#ff9200); clip-path:inset(0 var(--rest,100%) 0 0); }
+      #boot .rail::after { content:''; position:absolute; inset:0; width:8%; background:linear-gradient(90deg,transparent,#fff,transparent);
+        animation:load-glint 1.3s ease-in-out infinite; }
+      #boot .line { width:78%; margin:2.1vmin auto 0; display:flex; justify-content:space-between; letter-spacing:.12em; }
+      #boot button { color:#180e16; background:#ffda25; padding:1em; margin:2vh auto; font:inherit; border:0; cursor:pointer; }
+      @keyframes load-glint { 0% { opacity:0 } 35%,65% { opacity:.9 } 100% { transform:translateX(1150%); opacity:0 } }
+      @keyframes float-brand { to { transform:translateY(-1.1vh) scale(1.025) rotate(-1deg) } }
+      @media (prefers-reduced-motion:reduce) { #boot .rail::after,#boot .mark { animation:none } }
+    </style>
   </head>
-  <body>
+  <body style="margin:0;background:#030305">
+    <div id="boot">
+      <div class="mark"><img src="/assets/ui/event/brand.webp" fetchpriority="high" alt="Event Fighter by Вэйаут"></div>
+      <div class="rail"><div class="fill"></div></div>
+      <div class="line" role="status"><span>Загрузка</span><output>0%</output></div>
+      <button hidden type="button">Повторить</button>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

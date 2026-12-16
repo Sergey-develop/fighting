@@ -28,6 +28,35 @@ it('ships the countdown, announcements and music for every arena', () => {
 
 afterEach(() => vi.unstubAllGlobals())
 
+it('decodes the whole sound bank before the first gesture and reuses it across every arena', async () => {
+  const decodeAudioData = vi.fn(async () => ({
+    duration: 1, sampleRate: 1, length: 1, numberOfChannels: 1, getChannelData: () => [1],
+  }))
+  const resume = vi.fn()
+  vi.stubGlobal('window', { AudioContext: class {
+    state = 'suspended'
+    resume = resume
+    decodeAudioData = decodeAudioData
+    createGain() { return { gain: { value: 1 }, connect() {} } }
+  } })
+  const fetch = vi.fn(async (url: string) => ({ arrayBuffer: async () => url }))
+  vi.stubGlobal('fetch', fetch)
+  const manager = new AudioManager()
+  await manager.preload(FIGHTERS.map(f => f.id))
+  const urls = fetch.mock.calls.map(([url]) => url)
+  expect(new Set(urls).size).toBe(urls.length)
+  expect(decodeAudioData).toHaveBeenCalledTimes(urls.length)
+  expect(resume).not.toHaveBeenCalled()
+  manager.unlock()
+  for (const f of FIGHTERS) {
+    expect(urls.some(url => url.includes(f.id + '-special.mp3'))).toBe(true)
+    manager.prepareFighter(f.id)
+  }
+  for (const id of [...MUSIC_IDS, ...MUSIC_IDS]) expect(await manager.musicDuration(id)).toBe(1)
+  expect(fetch).toHaveBeenCalledTimes(urls.length)
+  expect(decodeAudioData).toHaveBeenCalledTimes(urls.length)
+})
+
 function setupAudio() {
   const started: string[] = []
   const stopped: string[] = []

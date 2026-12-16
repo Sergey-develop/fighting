@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { eventArt } from '@/game/assets/interface'
+import FighterPreview from '../components/FighterPreview.vue'
+import { FIGHTERS } from '@/game/fighters/registry'
+import { computed, ref } from 'vue'
 import { audioManager } from '@/game/audio/audio-manager'
 import { hasMenu } from '@/game/input/actions'
 import type { GameMode } from '@/game/fight-session'
@@ -16,11 +19,17 @@ function startMode(mode: GameMode): void {
   go('select')
 }
 
+const leaders = ref(false)
+const ranking = computed(() => FIGHTERS.map(({ id, name }) => ({
+  name, wins: statistics.value.fighters[id]?.wins ?? 0,
+})).sort((a, b) => b.wins - a.wins))
+
 const items: Item[] = [
   { label: 'Игрок против игрока', run: () => startMode('versus') },
   { label: 'Игрок против AI', run: () => startMode('ai') },
   { label: 'Онлайн', run: () => go('online') },
   { label: 'Управление', run: () => openOptions('controls') },
+  { label: 'Таблица лидеров', run: () => { leaders.value = true } },
   { label: 'Настройки', run: () => openOptions('settings') },
 ]
 
@@ -33,6 +42,10 @@ function activate(i: number): void {
 }
 
 useMenuInput(({ any }) => {
+  if (leaders.value) {
+    if (hasMenu(any, 'back') || hasMenu(any, 'confirm')) leaders.value = false
+    return
+  }
   if (hasMenu(any, 'up')) {
     focus.value = (focus.value + items.length - 1) % items.length
     audioManager.play('ui-move')
@@ -47,85 +60,54 @@ useMenuInput(({ any }) => {
 
 <template>
   <div class="screen dim menu">
-    <h1 class="title logo">FIGHT!</h1>
-    <div class="layout">
+    <template v-if="!leaders">
+      <div v-for="(id, slot) in app.selection" :key="slot" class="wing" :class="{ right: slot }">
+        <FighterPreview :fighter-id="id" pose="idle" :flip="!!slot" />
+      </div>
+      <img class="logo" :src="eventArt('brand')" alt="Event Fighter by Вэйаут" />
       <nav class="items">
-        <button
-          v-for="(item, i) in items"
-          :key="item.label"
-          class="btn"
-          :class="{ focused: focus === i, pink: i % 2 === 1 }"
-          @mouseenter="focus = i"
-          @click="activate(i)"
-        >
+        <button v-for="(item, i) in items" :key="item.label" class="btn comic"
+          :class="{ focused: focus === i }" @mouseenter="focus = i" @click="activate(i)">
           {{ item.label }}
         </button>
       </nav>
-      <section class="panel stats">
-        <h2>Статистика</h2>
-        <div class="row">
-          <span>Против AI</span>
-          <span><b class="p1-color">{{ statistics.vsAi.wins }}</b> W / <b class="p2-color">{{ statistics.vsAi.losses }}</b> L</span>
-        </div>
-        <div class="row">
-          <span>Игрок 1</span>
-          <span>{{ statistics.versus[0].wins }} W / {{ statistics.versus[0].losses }} L</span>
-        </div>
-        <div class="row">
-          <span>Игрок 2</span>
-          <span>{{ statistics.versus[1].wins }} W / {{ statistics.versus[1].losses }} L</span>
-        </div>
-      </section>
-    </div>
-    <p class="hint footer">↑↓ / W S / D-pad — выбор &nbsp;·&nbsp; Enter / J / A — подтвердить</p>
+    </template>
+    <template v-else>
+      <img class="leaders" :src="eventArt('leaders')" alt="Таблица лидеров" />
+      <div class="ranking" :style="{ backgroundImage:'url(' + eventArt('board') + ')' }">
+        <ol>
+          <li v-for="row in ranking" :key="row.name"><span>{{ row.name }}</span><b>{{ row.wins }}</b></li>
+        </ol>
+      </div>
+      <p class="stats">Победы бойцов на этом устройстве</p>
+      <p class="history">Против AI · {{ statistics.vsAi.wins }} W / {{ statistics.vsAi.losses }} L
+        &nbsp; Игрок 1 · {{ statistics.versus[0].wins }} W / {{ statistics.versus[0].losses }} L
+        &nbsp; Игрок 2 · {{ statistics.versus[1].wins }} W / {{ statistics.versus[1].losses }} L</p>
+      <button class="btn comic focused" @click="leaders = false">Назад</button>
+    </template>
   </div>
 </template>
 
 <style scoped>
-.menu {
-  justify-content: center;
-  gap: 3cqw;
+.menu::before { background:linear-gradient(90deg,#ffb40054,transparent 35% 65%,#ff006b65),linear-gradient(#13072ea8,#09041cd9) }
+.wing { position:absolute; width:35cqw; bottom:4.7cqw; height:41cqw; left:0 }
+.wing.right { left:auto; right:0 }
+.wing::before {
+  content:''; position:absolute; inset:-5% 0 -7%; background:radial-gradient(ellipse at 50% 92%,#ffb30096,transparent 65%);
+  mask-image:radial-gradient(#000 35%,transparent 36%); mask-size:.65cqw .65cqw;
 }
-.logo {
-  position: relative;
-  font-size: 7cqw;
-  transform: rotate(-4deg);
-  margin: 0;
-}
-.layout {
-  position: relative;
-  display: flex;
-  gap: 4cqw;
-  align-items: flex-start;
-}
-.items {
-  display: flex;
-  flex-direction: column;
-  gap: 1.2cqw;
-}
-.items .btn {
-  min-width: 30cqw;
-  text-align: left;
-}
-.stats {
-  width: 28cqw;
-  padding: 1.6cqw 2cqw;
-  border-color: var(--p1);
-}
-.stats h2 {
-  font-size: 1.2cqw;
-  color: var(--p1);
-  margin: 0 0 1.4cqw;
-}
-.row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.85cqw;
-  padding: 0.7cqw 0;
-  border-bottom: 0.15cqw dashed rgba(255, 255, 255, 0.15);
-}
-.footer {
-  position: absolute;
-  bottom: 2cqw;
-}
+.right::before { background:radial-gradient(ellipse at 50% 92%,#ff007baf,transparent 65%) }
+.wing::after { content:''; position:absolute; inset:92% 18% -3%; background:radial-gradient(ellipse,#060314,transparent 68%) }
+.preview { position:relative; z-index:1 }
+.logo { position:relative; width:31cqw; margin:.8cqw 0 .75cqw }
+.items { display:grid; gap:.63cqw }
+.items .btn { width:30cqw; height:5cqw; font-size:1.04cqw }
+.leaders { position:absolute; top:.4cqw; width:34cqw; z-index:1 }
+.ranking { position:relative; margin-top:8.8cqw; width:66cqw; aspect-ratio:1686/933; background-size:contain }
+ol { position:absolute; inset:42.5% 7.7% 10% 17.5%; list-style:none; margin:0; padding:0; display:grid;
+  grid-template:repeat(5,1fr)/1fr 1fr; grid-auto-flow:column; column-gap:18% }
+li { display:flex; align-items:center; justify-content:space-between; font-size:1.13cqw; text-transform:uppercase }
+b,.stats { color:var(--p1) }
+p { position:relative; font-size:.83cqw; margin:0 0 .95cqw }
+.history { color:#eee; font-size:.72cqw }
 </style>

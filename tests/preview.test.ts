@@ -36,7 +36,8 @@ it('warms each selection strip once with no full atlas requests, even on rapid s
       const cell = frames[frame]!
       expect(cell.w).toBeGreaterThan(180)
       expect(cell.h).toBeGreaterThan(300)
-      expect(cell.x + cell.w).toBeLessThanOrEqual(preview.image.naturalWidth)
+      const width = 'naturalWidth' in preview.image ? preview.image.naturalWidth : preview.image.width
+      expect(cell.x + cell.w).toBeLessThanOrEqual(width)
     }
   }
   expect(fetch).not.toHaveBeenCalled()

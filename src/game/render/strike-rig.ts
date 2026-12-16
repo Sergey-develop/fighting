@@ -97,7 +97,7 @@ function layer(atlas: SpriteAtlas, fr: AtlasFrame, polygon: number[], left = 0, 
   return image
 }
 
-/** Build only the two selected characters' limbs during the countdown. */
+/** Build the articulated limbs once per atlas, during startup. */
 export function prepareRig(def: FighterDefinition, atlas: SpriteAtlas) {
   const ready = rigs.get(atlas)
   if (ready) return ready
