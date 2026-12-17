@@ -9,7 +9,7 @@ import developer from '../src/game/fighters/defs/developer'
 import producer from '../src/game/fighters/defs/producer'
 import type { GameMessage, NetMessage } from '../src/game/net/connection'
 import { Lockstep, inputDelayForRtt } from '../src/game/net/lockstep'
-import { Match } from '../src/game/rounds/match'
+import { FINISH_PRESS, Match } from '../src/game/rounds/match'
 
 function rng(seed: number): () => number {
   let a = seed
@@ -56,10 +56,12 @@ class Side {
     if (this.match.isOver || !this.lockstep.ready(this.tick)) return
     this.ai.observe()
     this.ai.readTick(this.sampled)
+    if (this.match.finishWinner === this.lockstep.localSlot && this.match.phaseFrame === 10) {
+      this.sampled.pressed |= FINISH_PRESS
+    }
     this.lockstep.advance(this.tick, this.sampled, this.inputs)
     this.events.clear()
-    this.combat.step(this.inputs, this.tick)
-    this.match.step()
+    this.match.advance(this.inputs, this.tick)
     const [a, b] = this.fighters
     this.trace.push(`${a.x.toFixed(3)},${a.y.toFixed(3)},${a.hp},${a.state}|${b.x.toFixed(3)},${b.y.toFixed(3)},${b.hp},${b.state}`)
     this.tick++
@@ -97,6 +99,8 @@ describe('online lockstep', () => {
       }
       expect(sides[0].match.isOver).toBe(true)
       expect(sides[1].match.isOver).toBe(true)
+      expect(sides[0].match.fatality?.winner).toBe(sides[0].match.matchWinner)
+      expect(sides[1].match.fatality?.winner).toBe(sides[0].match.matchWinner)
       expect(sides[0].tick).toBe(sides[1].tick)
       expect(sides[0].trace).toEqual(sides[1].trace)
       expect(sides[0].match.matchWinner).toBe(sides[1].match.matchWinner)

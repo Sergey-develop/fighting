@@ -31,7 +31,7 @@ describe('boss bonus', () => {
       const winRound = (loser: 0 | 1) => {
         fighters[loser].setState('KO')
         match.step()
-        expect(match.decisiveKO).toBeNull()
+        expect(match.finishWinner).toBeNull()
         advance(() => combat.controlEnabled)
         expect(() => match.startBossRound(slot)).toThrow()
       }
@@ -72,7 +72,7 @@ describe('boss bonus', () => {
       if (winner === 0) match.timerTicks = 1
       else fighters[winner].setState('KO')
       match.step()
-      expect(match.decisiveKO).toBeNull()
+      expect(match.finishWinner).toBeNull()
       advance(() => match.isOver)
       attack()
       expect(combat.challenge?.score).toBe(points)

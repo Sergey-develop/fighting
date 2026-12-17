@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { FINISH_TICKS } from '@/game/rounds/match'
+import FinishPrompt from '../components/FinishPrompt.vue'
 import { FightSession } from '@/game/fight-session'
 import { inputManager } from '@/game/input/input-manager'
 import { locationImage } from '@/game/locations/locations'
@@ -17,6 +19,8 @@ const error = ref<string | null>(null)
 const paused = ref(false)
 const disconnected = ref<[boolean, boolean]>([false, false])
 const labels: [string, string] = app.mode === 'ai' ? ['PLAYER 1', 'AI'] : ['PLAYER 1', 'PLAYER 2']
+const finishSlot = ref<0 | 1 | null>(null)
+const finishing = ref(false)
 const bossSlot = ref<0 | 1 | null>(null)
 const activeIds = computed<[string, string]>(() => [
   bossSlot.value === 0 ? 'boss' : app.selection[0],
@@ -107,6 +111,9 @@ onMounted(async () => {
     }
     unsubscribe = s.hud.subscribe((snap) => {
       bossSlot.value = snap.bossSlot
+      finishing.value = snap.phase === 'FINISH' || snap.phase === 'FINISHING'
+      finishSlot.value = snap.phase === 'FINISH' && snap.phaseFrame < FINISH_TICKS && snap.roundResult !== 'draw'
+        ? snap.roundResult : null
       if (snap.paused !== paused.value) paused.value = snap.paused
       if (s.netWaiting !== netWaiting.value) netWaiting.value = s.netWaiting
       if (s.desynced !== desynced.value) desynced.value = s.desynced
@@ -175,7 +182,10 @@ function restart(): void {
       <pre>{{ error }}</pre>
       <button class="btn" @click="quit">Главное меню</button>
     </div>
-    <TouchControls v-if="session && !paused && !netLost && !(isOnline && bossSlot === net.localSlot)" @pause="pause" />
+    <FinishPrompt v-if="session && finishSlot !== null && !paused && !netLost && !netWaiting"
+      :bridge="session.hud" :winner="finishSlot" :mode="app.mode" :spectator="isOnline && finishSlot !== net.localSlot"
+      @finish="session.requestFatality()" />
+    <TouchControls v-if="session && !finishing && !paused && !netLost && !(isOnline && bossSlot === net.localSlot)" @pause="pause" />
     <div v-if="isOnline && session" class="net-info hint">
       {{ online.link === 'relay' ? 'через сервер' : 'напрямую' }} · пинг {{ online.ping }} мс · задержка {{ online.delay }}
       <span v-if="desynced" class="desync">· рассинхрон!</span>

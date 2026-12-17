@@ -235,7 +235,7 @@ export class Renderer {
       ctx.globalAlpha = 1
     }
     if (panel && !overhead) drawCutIn(ctx, lead, fx[lead.slot].specialAge, face, this.art[lead.slot].nameArt)
-    if (finale) drawFinalTitle(ctx, age, hero, this.reducedMotion, this.art[hero.slot])
+    if (finale && (finale.preview || broken)) drawFinalTitle(ctx, age, hero, this.reducedMotion, this.art[hero.slot])
   }
 
   private screenX(f: Fighter, alpha: number): number {
@@ -286,14 +286,14 @@ export class Renderer {
       sel.frame = hit.frames[Math.min(hit.frames.length - 1, Math.floor(f.stateFrame / hit.ticksPerFrame))] ?? 0
     }
     const pose = atlas.rows[sel.row - 1]?.[sel.frame]
-    const crown = dizzy && pose && !this.reducedMotion ? pose.ay * scale * fx.sy : 0
+    const crown = dizzy && pose ? pose.ay * scale * fx.sy : 0
     const strength = Math.min(1, (fx.dizzyAge + alpha) / 5, (f.stunFrames + f.hitstop) / 6)
     const cx = x + Math.sin(fx.rot * f.facing) * crown
     const cy = y - Math.cos(fx.rot) * crown - 18
     if (crown) {
       this.ctx.save()
       this.ctx.translate(cx, cy)
-      drawStars(this.ctx, fx.dizzyAge + alpha, strength, false)
+      drawStars(this.ctx, this.reducedMotion ? 12 : fx.dizzyAge + alpha, strength, false)
       this.ctx.restore()
     }
     if (fx.aura > 0.02) this.drawAura(x, y, fx)
@@ -310,7 +310,7 @@ export class Renderer {
     if (crown) {
       this.ctx.save()
       this.ctx.translate(cx, cy)
-      drawStars(this.ctx, fx.dizzyAge + alpha, strength, true)
+      drawStars(this.ctx, this.reducedMotion ? 12 : fx.dizzyAge + alpha, strength, true)
       this.ctx.restore()
     }
     if (!this.reducedMotion && fx.swingAge && !articulated) {

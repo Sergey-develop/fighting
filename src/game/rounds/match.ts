@@ -1,9 +1,11 @@
 import { COMBAT_CONFIG, TICK_RATE } from '../core/config'
-import { type PlayerSlot } from '../core/types'
+import { BREAK_TICK, END_TICK, Fatality } from './fatality'
+import { clamp, otherSlot, type PlayerSlot } from '../core/types'
 import type { CombatSystem } from '../combat/combat-system'
+import type { InputFrame } from '../input/actions'
 import type { Fighter } from '../combat/fighter'
 
-export type MatchPhase = 'READY' | 'FIGHT_TEXT' | 'FIGHTING' | 'KO' | 'TIME_OVER' | 'ROUND_END' | 'MATCH_END'
+export type MatchPhase = 'READY' | 'FIGHT_TEXT' | 'FIGHTING' | 'FINISH' | 'FINISHING' | 'KO' | 'TIME_OVER' | 'ROUND_END' | 'MATCH_END'
 
 /** Outcome of a round: a slot, or 'draw' (double KO / equal HP at time over). */
 export type RoundResult = PlayerSlot | 'draw'
@@ -11,17 +13,24 @@ export type RoundResult = PlayerSlot | 'draw'
 export interface MatchOptions {
   roundTimeSeconds: number
   roundsToWin: number
+  aiOpponent?: boolean
+  inputDelay?: number
 }
+
+export const FINISH_TICKS = 5 * TICK_RATE
+// A distinct lockstep edge prevents a delayed combat input from confirming a finisher.
+export const FINISH_PRESS = 1 << 10
 
 const R = COMBAT_CONFIG.rounds
 
 /**
  * Best-of-N round flow. Drives CombatSystem.controlEnabled and fighter
- * intro/win states; never touches damage or input.
+ * intro, finisher and win states.
  */
 export class Match {
   phase: MatchPhase = 'READY'
   phaseFrame = 0
+  fatality: Fatality | null = null
   round = 1
   readonly wins: [number, number] = [0, 0]
   timerTicks = 0
@@ -37,7 +46,7 @@ export class Match {
   ) {}
 
   get timeScale(): number {
-    return this.phase === 'KO' ? R.koTimeScale : 1
+    return this.phase === 'KO' || this.phase === 'FINISHING' ? R.koTimeScale : 1
   }
 
   get secondsLeft(): number {
@@ -48,12 +57,12 @@ export class Match {
     return this.phase === 'MATCH_END'
   }
 
-  /** Available immediately after scoring, before the match-end banner. */
-  get decisiveKO(): PlayerSlot | null {
-    if (this.combat.challenge) return null
-    const winner = this.roundResult
-    if (this.phase !== 'KO' || winner === null || winner === 'draw') return null
-    return this.wins[winner] >= this.options.roundsToWin ? winner : null
+  get finishWinner(): PlayerSlot | null {
+    return this.phase === 'FINISH' && this.roundResult !== 'draw' ? this.roundResult : null
+  }
+
+  get inFinale(): boolean {
+    return this.phase === 'FINISH' || this.phase === 'FINISHING'
   }
 
   startMatch(): void {
@@ -87,13 +96,21 @@ export class Match {
     a.resetForRound(x0, 1)
     b.resetForRound(x1, -1)
     this.timerTicks = this.options.roundTimeSeconds * TICK_RATE
+    this.fatality = null
     this.roundResult = null
     this.combat.controlEnabled = false
     this.setPhase('READY')
   }
 
-  /** One simulation tick of the round flow; call after CombatSystem.step. */
-  step(): void {
+  /** The finisher owns both poses. Combat, collisions and resource updates stay frozen. */
+  advance(inputs: readonly [InputFrame, InputFrame], tick: number): void {
+    if (!this.inFinale) this.combat.step(inputs, tick)
+    const winner = this.finishWinner
+    this.step(winner !== null && (inputs[winner].pressed & FINISH_PRESS) ? winner : undefined)
+  }
+
+  /** Advance the round clock after combat. */
+  step(confirm?: PlayerSlot): void {
     this.phaseFrame++
     const [a, b] = this.fighters
     switch (this.phase) {
@@ -111,6 +128,37 @@ export class Match {
       case 'FIGHTING':
         this.tickTimer()
         break
+      case 'FINISH': {
+        const winner = this.finishWinner!
+        a.stateFrame++
+        b.stateFrame++
+        if (confirm === winner) {
+          const hero = this.fighters[winner]
+          hero.setState('SPECIAL')
+          hero.attack = hero.def.special
+          hero.attackSlot = 'special'
+          hero.attackHitDone = true
+          this.fatality = new Fatality(winner)
+          this.setPhase('FINISHING')
+        } else if (this.phaseFrame >= FINISH_TICKS + (this.options.inputDelay ?? 0)) {
+          this.closeFinale(winner)
+        }
+        break
+      }
+      case 'FINISHING': {
+        const scene = this.fatality!
+        scene.advance()
+        const hero = this.fighters[scene.winner]
+        const target = this.fighters[otherSlot(scene.winner)]
+        target.stateFrame++
+        // Sync each fighter's contact pose to the burst, with damage simulation disabled.
+        hero.stateFrame = scene.age < BREAK_TICK
+          ? Math.floor(scene.age * hero.def.special.startupFrames / BREAK_TICK)
+          : hero.def.special.startupFrames + scene.age - BREAK_TICK
+        if (scene.age === BREAK_TICK) target.hp = 0
+        if (scene.age >= END_TICK) this.closeFinale(scene.winner)
+        break
+      }
       case 'KO':
       case 'TIME_OVER':
         this.celebrateWhenSettled()
@@ -157,7 +205,34 @@ export class Match {
     this.roundResult = this.combat.challenge ? null : result
     if (!this.combat.challenge && result !== 'draw') this.wins[result]++
     this.combat.controlEnabled = false
+    if (!this.combat.challenge && result !== 'draw' && this.wins[result] >= this.options.roundsToWin &&
+        !(this.options.aiOpponent && result === 1)) {
+      // A jumping KO can leave both fighters on top of each other at the wall.
+      const [a, b] = this.fighters
+      const left = a.x <= b.x ? a : b
+      const half = Math.max(130, Math.abs(a.x - b.x) / 2)
+      const { leftBound, rightBound } = COMBAT_CONFIG.arena
+      const center = clamp((a.x + b.x) / 2, leftBound + half, rightBound - half)
+      for (const f of this.fighters) {
+        const { hp, energy } = f
+        f.resetForRound(f === left ? center - half : center + half, f === left ? 1 : -1)
+        f.hp = hp
+        f.energy = energy
+        f.setState(f.slot === result ? 'IDLE' : 'HIT')
+        if (f.slot !== result) f.stunFrames = FINISH_TICKS
+      }
+      this.setPhase('FINISH')
+      return
+    }
     this.setPhase(phase)
+  }
+
+  private closeFinale(winner: PlayerSlot): void {
+    this.fighters[winner].setState('WIN')
+    const loser = this.fighters[otherSlot(winner)]
+    loser.stunFrames = 0
+    loser.setState('KO')
+    this.setPhase('ROUND_END')
   }
 
   /** Winner switches to WIN once back on the ground and free. */

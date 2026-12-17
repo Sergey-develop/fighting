@@ -14,7 +14,7 @@ import { maskCode, maskId, netDiag } from './diag'
 import { Handshake } from './handshake'
 
 /** Older peers start the boss after one win, which would desync the match. */
-export const PROTOCOL_VERSION = 6
+export const PROTOCOL_VERSION = 7
 
 /** Messages exchanged between the two browsers. */
 export type NetMessage =

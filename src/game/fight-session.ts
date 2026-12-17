@@ -19,8 +19,7 @@ import type { InputManager } from './input/input-manager'
 import { AnyDeviceInputSource, DeviceInputSource, SoloInputSource, type InputSource } from './input/sources'
 import { FighterFx } from './render/fighter-fx'
 import { Renderer } from './render/renderer'
-import { Match, type MatchPhase } from './rounds/match'
-import { Fatality } from './rounds/fatality'
+import { FINISH_PRESS, FINISH_TICKS, Match, type MatchPhase } from './rounds/match'
 import { VfxSystem } from './vfx/vfx'
 
 export type GameMode = 'versus' | 'ai' | 'online'
@@ -76,7 +75,7 @@ export class FightSession {
   private readonly fx: [FighterFx, FighterFx] = [new FighterFx(), new FighterFx()]
   /** 0..1 stage darkening while a special charges */
   private superDim = 0
-  private fatality: Fatality | null = null
+  private finishRequested = false
   private renderer: Renderer
   private readonly loop: FixedLoop
   private readonly sources: [InputSource, InputSource]
@@ -122,6 +121,8 @@ export class FightSession {
     this.combat = new CombatSystem(this.fighters, this.events)
     this.match = new Match(this.fighters, this.combat, {
       roundTimeSeconds: setup.roundTimeSeconds,
+      aiOpponent: setup.mode === 'ai',
+      inputDelay: setup.online?.delay ?? 0,
       roundsToWin: COMBAT_CONFIG.rounds.roundsToWin,
     })
     this.renderer = new Renderer(canvas, atlases, setup.stageImage, [a.def, b.def])
@@ -309,6 +310,18 @@ export class FightSession {
     if (this.loop.paused) this.input.endTick()
   }
 
+  requestFatality(): void {
+    const winner = this.match.finishWinner
+    if (winner !== null && !this.userPaused && !this.paused && (!this.lockstep || winner === this.lockstep.localSlot)) {
+      this.finishRequested = true
+    }
+  }
+
+  private sampleFinish(slot: PlayerSlot, frame: InputFrame): void {
+    if (this.match.finishWinner !== slot || this.match.phaseFrame >= FINISH_TICKS || this.userPaused) return
+    if (this.finishRequested || (frame.pressed & ACTION_BIT.special)) frame.pressed |= FINISH_PRESS
+  }
+
   private step(): void {
     if (this.lockstep) {
       const smp = this.sampled
@@ -321,21 +334,24 @@ export class FightSession {
       }
       smp.held &= ~ACTION_BIT.pause
       smp.pressed &= ~ACTION_BIT.pause
+      this.sampleFinish(this.lockstep.localSlot, smp)
       this.lockstep.advance(this.tick, smp, this.inputs)
       if (this.combat.challenge && this.ai) {
         this.ai.observe()
         this.ai.readTick(this.inputs[this.combat.challenge.slot])
       }
     } else {
-      this.ai?.observe()
+      if (!this.match.inFinale) this.ai?.observe()
       this.sources[0].readTick(this.inputs[0])
       this.sources[1].readTick(this.inputs[1])
+      const winner = this.match.finishWinner
+      if (winner !== null) this.sampleFinish(winner, this.inputs[winner])
       this.input.endTick()
     }
 
     this.events.clear()
-    this.combat.step(this.inputs, this.tick)
-    this.match.step()
+    this.finishRequested = false
+    this.match.advance(this.inputs, this.tick)
     this.vfx.update()
     this.fx[0].update(this.fighters[0], this.vfx)
     this.fx[1].update(this.fighters[1], this.vfx)
@@ -343,9 +359,8 @@ export class FightSession {
     const charging =
       (fa.state === 'SPECIAL' && fa.attackPhase !== 'recovery') || (fb.state === 'SPECIAL' && fb.attackPhase !== 'recovery')
     this.superDim += ((charging ? 1 : 0) - this.superDim) * 0.2
-    this.fatality?.advance()
     this.handleEvents()
-    if (this.fatality?.call) audioManager.call(this.fatality.call)
+    if (this.match.fatality?.call) audioManager.call(this.match.fatality.call)
     this.handlePhase()
     this.loop.timeScale = this.match.timeScale
     if (this.lockstep) {
@@ -371,6 +386,7 @@ export class FightSession {
     }
     mix(this.match.timerTicks)
     mix(this.match.round)
+    mix(this.match.phaseSerial)
     mix(this.match.phaseFrame)
     mix(this.combat.challenge?.score ?? -1)
     return h >>> 0
@@ -406,8 +422,7 @@ export class FightSession {
           this.vfx.block(e.x, e.y)
           break
         case 'ko': {
-          this.fatality = Fatality.fromKO(e, this.match.decisiveKO, this.fighters)
-          if (!this.fatality) {
+          if (this.match.phase !== 'FINISH') {
             audioManager.play('ko')
             if (attacker.def.id === 'boss') audioManager.call('boss-rain')
           }
@@ -434,7 +449,7 @@ export class FightSession {
       this.lastPhaseSerial = m.phaseSerial
       const phase: MatchPhase = m.phase
       if (phase === 'READY') {
-        this.fatality = null
+        this.finishRequested = false
         this.vfx.clear()
         this.fx[0].reset()
         this.fx[1].reset()
@@ -444,6 +459,14 @@ export class FightSession {
         // every round (also after a rematch / restart) starts the fight track from the top;
         // coming from the VS sting it crossfades
         audioManager.playMusic(arenaMusic(this.combat.challenge ? 'boss-stage' : this.setup.location), { restart: true })
+      } else if (phase === 'FINISH') {
+        this.vfx.clear()
+        for (const fx of this.fx) fx.reset()
+        this.superDim = 0
+        audioManager.call('finish-him')
+      } else if (phase === 'FINISHING') {
+        const hero = this.fighters[m.fatality!.winner]
+        audioManager.playAttack(hero.def.id, hero.def.special.sound)
       } else if (phase === 'FIGHT_TEXT') audioManager.play('fight')
       else if (phase === 'ROUND_END' && m.roundResult !== 'draw' && m.roundResult !== null) {
         audioManager.stopVoice()
@@ -471,7 +494,7 @@ export class FightSession {
   // --------------------------------------------------------------- render
 
   private render(alpha: number): void {
-    this.renderer.render(this.fighters, this.vfx, alpha, this.fx, this.superDim, this.fatality)
+    this.renderer.render(this.fighters, this.vfx, alpha, this.fx, this.superDim, this.match.fatality)
     const s = this.hud.snapshot
     const m = this.match
     s.timer = m.secondsLeft
@@ -479,7 +502,7 @@ export class FightSession {
     s.round = m.round
     s.phase = m.phase
     s.phaseFrame = m.phaseFrame
-    s.fatality = this.fatality !== null
+    s.fatality = this.match.fatality !== null
     s.phaseSerial = m.phaseSerial
     s.roundResult = m.roundResult
     s.matchWinner = m.matchWinner

@@ -111,7 +111,7 @@ watch([hero, move, canvas, finale], async ([def, attack, surface, showFinale], _
         const e = events.at(i)
         if (e.type === 'hit') fx[0].onHit(a, e, vfx)
         if (e.type === 'ko') {
-          finisher = Fatality.fromKO(e, 0, fighters)
+          finisher = Fatality.previewFromKO(e, 0, fighters)
           combat.controlEnabled = false
           vfx.ko()
         }

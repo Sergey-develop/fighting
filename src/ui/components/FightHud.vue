@@ -163,7 +163,6 @@ function updateSide(slot: PlayerSlot, f: HudFighter): void {
     r.energy.style.setProperty('--special', Math.min(1, f.energy / f.specialCost) * 100 + '%')
     const charged = f.energy >= f.specialCost
     r.energy.classList.toggle('charged', charged)
-      r.energy.classList.toggle('decisive', bossSlot === null && charged && f.wins === props.bridge.snapshot.roundsToWin - 1)
     r.energy.setAttribute('aria-valuenow', String(Math.round(en * 100)))
   }
   if (f.mood !== c.mood) {
@@ -310,6 +309,7 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
       <div :ref="el => (sides[slot].energy = el as HTMLElement | null)" class="meter"
         role="meter" :aria-label="'Энергия · ' + labels[slot]" aria-valuemin="0" aria-valuemax="100">
         <img class="track" :src="eventArt('fatal' + (slot + 1))" alt="" />
+        <span class="meter-name" aria-hidden="true">ЭНЕРГИЯ</span>
         <div class="segments">
           <img v-for="i in 5" :key="i" :src="eventArt('slug' + (slot + 1))" alt="" />
         </div>
@@ -317,13 +317,6 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
           <img class="casing" :src="eventArt('charge' + (slot + 1))" alt="" />
           <span class="cells"><i /><i /><i /></span>
           <img class="fist" :src="eventArt('fist' + (slot + 1))" alt="" />
-        </div>
-        <div class="skull">
-          <svg viewBox="0 0 50 50" fill="white" stroke="#12091e" stroke-width="2.5">
-            <path d="M12 32C0 7 22 3 31 7Q48 11 39 32L33 34V42H18V34Z"/>
-            <path fill="#130c23" d="M14 19l8 3Q19 32 14 25ZM36 19l-8 3Q31 32 36 25ZM25 27l-2 4h4Z"/>
-            <path d="M23 37v6m5-6v6"/>
-          </svg>
         </div>
       </div>
       <div :ref="(el) => (sides[slot].combo = el as HTMLElement | null)" class="combo">
@@ -535,6 +528,17 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
 .p1 .meter { left:var(--offset) }
 .p2 .meter { right:var(--offset) }
 .track { width:73%; height:100% }
+/* Cover the baked-in Fatality label on the two original energy frames. */
+.meter-name {
+  position:absolute; left:3.3%; top:26%; width:24.6%; height:20.5%;
+  display:grid; place-items:center;
+  color:var(--accent); background:linear-gradient(#301431,#090419);
+  font:italic 1.53cqw/1 'Russo One',sans-serif;
+  text-shadow:0 .11cqw #070214;
+  border-block:.12cqw solid var(--accent);
+  clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);
+}
+.p2 .meter-name { left:2%; width:26%; transform:scaleX(-1) }
 .segments, .cells {
   position:absolute;
   display:flex;
@@ -556,17 +560,12 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
 .cells i { flex:1; transform:skewX(-13deg); background:linear-gradient(white,var(--accent) 42%,var(--edge)) }
 .fist { position:absolute; width:33%; height:78%; object-fit:contain; left:6%; top:12%; opacity:.78 }
 .p2 .fist { width:42%; left:2% }
-.skull {
-  display:none; position:absolute; width:12%; aspect-ratio:1; left:64%; top:32%;
-  background:var(--accent); clip-path:polygon(0 41%,25% 35%,10% 12%,37% 21%,43% 0,55% 19%,82% 1%,76% 28%,99% 23%,85% 47%,100% 59%,77% 65%,86% 93%,57% 81%,47% 100%,36% 77%,11% 93%,21% 64%,0 66%,17% 52%);
-}
-.skull svg { width:77%; margin:11.5% }
 .charged .fist { opacity:1 }
-.decisive .skull { display:block }
 @media (prefers-reduced-motion:no-preference) {
-  .charged .fist, .decisive .skull { animation:glow .55s ease-in-out infinite alternate }
+  .charged .fist { animation:glow .55s ease-in-out infinite alternate }
 }
 @media (pointer:coarse) {
+  .meter-name { font-size:1.07cqw }
   .meter { top:8.8cqw; --offset:11.6cqw; width:28cqw; height:6.86cqw }
 }
 .count, .call-art {

@@ -28,7 +28,7 @@ import { eventArt } from '@/game/assets/interface'
       <use href="#chevrons" transform="translate(386 430)" />
       <use href="#chevrons" transform="translate(1261 430) scale(-1 1)" />
       <path d="M621 480H1020L1076 560H567Z" fill="#060622" />
-      <text x="820" y="543" text-anchor="middle" font-size="54" textLength="440" lengthAdjust="spacingAndGlyphs" fill="white">ДОБЕЙ СПЕЦПРИЁМОМ</text>
+      <text x="820" y="543" text-anchor="middle" font-size="54" textLength="440" lengthAdjust="spacingAndGlyphs" fill="white">ПОСЛЕ ПОБЕДЫ В ДУЭЛИ</text>
     </g>
   </g>
 </template>

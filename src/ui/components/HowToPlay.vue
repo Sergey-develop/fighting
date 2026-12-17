@@ -159,7 +159,7 @@ defineExpose({ navigate })
     <nav v-if="multi" class="players" aria-label="Раскладка игрока">
       <button v-for="n in ([0,1] as const)" :key="n" :aria-pressed="slot===n" @click="slot=n">Игрок {{ n+1 }}</button>
     </nav>
-    <svg :class="{ 'keyboard-map': device === 'key' }" viewBox="0 0 1600 900" role="img" :aria-label="hints.map(h=>h.title+' '+h.value).join(', ')+'. Для фаталити победи в дуэли спецприёмом.'">
+    <svg :class="{ 'keyboard-map': device === 'key' }" viewBox="0 0 1600 900" role="img" :aria-label="hints.map(h=>h.title+' '+h.value).join(', ')+'. После победы в дуэли нажми «Фаталити» или кнопку спецприёма. Энергия не нужна.'">
       <GuideBurst />
       <GuideKeyboard v-if="device==='key'" :keys="keys" :colors="colors" :active="activeKeys" />
       <GuideController v-else :touch="device==='touch'" :xbox="xbox" />
