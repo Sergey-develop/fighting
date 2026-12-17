@@ -77,7 +77,7 @@ useMenuInput(({ any }) => {
         <template v-else>
           <button v-if="configured" type="button" class="telegram" :disabled="!options || waiting" @click="authorize(i-1)">Войти через Telegram</button>
           <input v-model="names[i-1]" :aria-label="'Ник игрока '+i" maxlength="18" autocomplete="off" spellcheck="false"
-            :placeholder="guestRanking ? 'Твой ник' : 'Твой ник в Telegram'" />
+            placeholder="Твой ник Telegram" />
         </template>
       </section>
     </div>
