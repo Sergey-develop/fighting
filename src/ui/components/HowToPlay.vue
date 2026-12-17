@@ -199,7 +199,7 @@ defineExpose({ navigate })
     <button class="start" :aria-label="mode === 'online' ? 'К лобби' : 'Начать игру'" @click="emit('proceed')">
       <svg viewBox="0 74 987 170" aria-hidden="true">
         <image :href="eventArt('guide-start')" width="987" height="329" />
-        <g v-if="device!=='pad' || xbox">
+        <g v-if="mode !== 'ai' && (device !== 'pad' || xbox)">
           <rect x="69" y="135" width="64" height="62" rx="14" fill="#06041a" />
           <path v-if="device==='key'" d="M124 145V169H79M95 153L79 169L95 185" stroke="white" stroke-width="9" stroke-linejoin="round" fill="none" />
           <text v-else x="101" y="183" text-anchor="middle" font-size="54" fill="white">{{ device==='pad'?'A':'▶' }}</text>
