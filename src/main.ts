@@ -1,4 +1,6 @@
 import '@fontsource/press-start-2p/400.css'
+import '@fontsource/russo-one/cyrillic-400.css'
+import '@fontsource/russo-one/latin-400.css'
 import './ui/theme.css'
 import { createApp } from 'vue'
 import App from './App.vue'

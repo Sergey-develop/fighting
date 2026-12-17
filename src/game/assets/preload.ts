@@ -33,6 +33,7 @@ export async function preload(report: (percent: number) => void) {
   const fonts = document.fonts.load('24px "Press Start 2P"', 'AaЯяЁё0123!←↑↓→·—×')
   await Promise.all([
     fonts,
+    document.fonts.load('24px "Russo One"', 'АБВABC'),
     prepareTrailer().then(() => advance(20)),
     audioManager.preload(FIGHTERS.map(def => def.id)).then(() => advance(19)),
     import('mqtt').then(() => advance(1)),
