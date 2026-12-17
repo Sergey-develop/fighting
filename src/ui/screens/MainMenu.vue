@@ -33,9 +33,9 @@ function togglePreview() {
   else video.pause()
 }
 const items: Item[] = [
-  { label: 'Игрок против игрока', run: () => startMode('versus') },
-  { label: 'Игрок против AI', run: () => startMode('ai') },
   { label: 'Онлайн', run: () => startMode('online') },
+  { label: 'Игрок против AI', run: () => startMode('ai') },
+  { label: 'Локальный бой', run: () => startMode('versus') },
   { label: 'Управление', run: () => openOptions('controls') },
   { label: 'Таблица лидеров', run: () => { leaders.value = true; void refreshRanking() } },
   { label: 'Настройки', run: () => openOptions('settings') },
