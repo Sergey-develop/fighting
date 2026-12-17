@@ -4,7 +4,7 @@ import { onMounted, ref } from 'vue'
 import { eventArt } from '@/game/assets/interface'
 import { hasMenu } from '@/game/input/actions'
 import { nick } from '@/game/storage/leaderboard'
-import { configured, players, prepareLogin, signIn, type Identity } from '../ranking'
+import { configured, guestRanking, players, prepareLogin, signIn, type Identity } from '../ranking'
 import { app, go } from '../store'
 import { useMenuInput } from '../use-menu-input'
 
@@ -37,7 +37,13 @@ async function authorize(index: number) {
 }
 function begin() {
   if (waiting.value) return
-  const player = (i: number) => users.value[i] ?? { name: nick(names.value[i] ?? '') || 'Игрок ' + (i + 1) }
+  const player = (i: number) => {
+    const name = nick(names.value[i] ?? '')
+    if (guestRanking && !name && i < count) {
+      names.value[i] = 'Гость-' + crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36)
+    }
+    return users.value[i] ?? { name: nick(names.value[i] ?? '') || 'Игрок ' + (i + 1) }
+  }
   const first = player(0), second = player(1)
   if (count === 2 && first.name.toLowerCase() === second.name.toLowerCase()) {
     error.value = 'Выберите разные ники'
@@ -71,11 +77,11 @@ useMenuInput(({ any }) => {
         <template v-else>
           <button v-if="configured" type="button" class="telegram" :disabled="!options || waiting" @click="authorize(i-1)">Войти через Telegram</button>
           <input v-model="names[i-1]" :aria-label="'Ник игрока '+i" maxlength="18" autocomplete="off" spellcheck="false"
-            placeholder="Твой ник в Telegram" />
+            :placeholder="guestRanking ? 'Твой ник' : 'Твой ник в Telegram'" />
         </template>
       </section>
     </div>
-    <p role="status">{{ error || (configured ? 'С Telegram ник и рекорд попадут в общий рейтинг. Гости играют локально.' : 'Гостевой режим · Вход не требуется · Рекорды на этом устройстве') }}</p>
+    <p role="status">{{ error || (guestRanking ? 'Ник и лучший счёт увидят все. Без ника игра выдаст гостевой.' : configured ? 'С Telegram ник и рекорд попадут в общий рейтинг. Гости играют локально.' : 'Гостевой режим · Вход не требуется · Рекорды на этом устройстве') }}</p>
     <button class="btn comic focused" type="submit" :disabled="waiting">Дальше</button>
     <button type="button" class="back game-back" @click="go('menu')">← Назад</button>
   </form>

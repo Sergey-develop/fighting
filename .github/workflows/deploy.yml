@@ -25,8 +25,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --test server/check.mjs
+      - name: Check public leaderboard from GitHub Pages origin
+        id: board
+        if: ${{ vars.VITE_RANKING_URL == '' }}
+        continue-on-error: true
+        run: node server/reg-ru/check.mjs
+        env:
+          VITE_GUEST_SCORES_URL: ${{ vars.VITE_GUEST_SCORES_URL || 'https://scores.event-fighter.online/api/scores.php' }}
+      - name: Use local fallback when the guest board is unreachable
+        if: steps.board.outcome == 'failure'
+        run: echo "Guest leaderboard unreachable"
       - run: npm run build
         env:
+          VITE_GUEST_SCORES_URL: ${{ steps.board.outcome == 'success' && (vars.VITE_GUEST_SCORES_URL || 'https://scores.event-fighter.online/api/scores.php') || '' }}
           VITE_RANKING_URL: ${{ vars.VITE_RANKING_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:

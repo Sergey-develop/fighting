@@ -273,8 +273,9 @@ export function openOptions(screen: 'controls' | 'settings'): void {
 export function recordResult(summary: MatchSummary): void {
   if (summary.bossScore !== null) {
     const winner = summary.mode === 'online' ? (summary.winner === net.localSlot ? 0 : 1) : summary.winner
-    recordBoss(winner, summary.bossScore)
+    // Both clients receive the same result. Only the winner submits it.
     if (summary.mode === 'online' && winner === 1) void refreshRanking()
+    else recordBoss(winner, summary.bossScore)
   }
   const s = statistics.value
   app.lastResult = summary

@@ -10,10 +10,13 @@ export const sharedScores = ref<Score[]>([])
 export const shared = ref(false)
 export const message = ref('')
 const api = (import.meta.env.VITE_RANKING_URL as string | undefined)?.replace(/\/$/, '')
+// Telegram and the anonymous PHP board have different trust models. Never send a session to PHP.
+const guestUrl = !api && (import.meta.env.VITE_GUEST_SCORES_URL as string | undefined)
+export const guestRanking = !!guestUrl
 export const configured = !!api
 
 async function request(path: string, data?: object) {
-  const res = await fetch(api + path, {
+  const res = await fetch(guestUrl && path === '/scores' ? guestUrl : api + path, {
     method: data ? 'POST' : 'GET', cache: 'no-store', signal: AbortSignal.timeout(8000),
     headers: data ? { 'Content-Type': 'application/json' } : {},
     body: data ? JSON.stringify(data) : undefined,
@@ -50,14 +53,19 @@ export function signIn(options: NonNullable<Awaited<ReturnType<typeof prepareLog
   })
 }
 
+function validateScores(data: unknown): Score[] {
+  if (!Array.isArray(data)) throw new Error('Invalid leaderboard')
+  return guestUrl ? topScores(data) : data
+}
+
 let version = 0
 export async function refreshRanking() {
-  if (!api) return
+  if (!api && !guestUrl) return
   const serial = ++version
   try {
     const scores = await request('/scores')
     if (serial !== version) return
-    sharedScores.value = scores
+    sharedScores.value = validateScores(scores)
     shared.value = true
     message.value = ''
   } catch {
@@ -74,11 +82,11 @@ export function recordBoss(slot: PlayerSlot, points: number) {
   message.value = ''
   localScores.value = topScores([...localScores.value, { name, points }])
   save(bossScores, localScores.value)
-  if (!api || !session) return
+  if (!guestUrl && (!api || !session)) return
   message.value = 'Сохраняем результат…'
-  void request('/scores', { session, points }).then(rows => {
+  void request('/scores', guestUrl ? { name, points } : { session, points }).then(rows => {
     if (serial !== version) return
-    sharedScores.value = rows
+    sharedScores.value = validateScores(rows)
     shared.value = true
     message.value = ''
   }).catch(() => {
