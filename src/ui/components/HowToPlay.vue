@@ -158,7 +158,7 @@ defineExpose({ navigate })
     <nav v-if="multi" class="players" aria-label="Раскладка игрока">
       <button v-for="n in ([0,1] as const)" :key="n" :aria-pressed="slot===n" @click="slot=n">Игрок {{ n+1 }}</button>
     </nav>
-    <svg viewBox="0 0 1600 900" role="img" :aria-label="hints.map(h=>h.title+' '+h.value).join(', ')+'. Для фаталити победи в дуэли спецприёмом.'">
+    <svg :class="{ 'keyboard-map': device === 'key' }" viewBox="0 0 1600 900" role="img" :aria-label="hints.map(h=>h.title+' '+h.value).join(', ')+'. Для фаталити победи в дуэли спецприёмом.'">
       <GuideBurst />
       <GuideKeyboard v-if="device==='key'" :keys="keys" :colors="colors" :active="activeKeys" />
       <GuideController v-else :touch="device==='touch'" :xbox="xbox" />
@@ -205,6 +205,10 @@ defineExpose({ navigate })
 <style scoped>
 .guide { font:400 1.15cqw 'Russo One',Arial,sans-serif; -webkit-font-smoothing:antialiased }
 svg { position:absolute; inset:0; width:100%; height:100% }
+.keyboard-map { margin:auto; width:80%; height:80% }
+@container (max-width: 900px) {
+  .keyboard-map { width:92%; height:92% }
+}
 .gold { color:#ffde00 }
 .pink { color:#ff0a89 }
 .binding { cursor:default }
