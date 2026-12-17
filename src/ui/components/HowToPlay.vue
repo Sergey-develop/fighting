@@ -114,12 +114,12 @@ function lead(action: GuideAction, i: number, x: number, y: number) {
   }
   if (device.value==='pad') {
     const code = player.value.gamepad[action][0]
-    if (code===PAD.START) return wire([404,y],[449,369],[u-32,369],[u-19,v])
-    if (code===PAD.LEFT) return wire([363,y],[428,v],[u-24,v])
-    if (code===PAD.RIGHT) return wire([609,y],[u,594],[u,v+24])
-    if (code===PAD.X) return wire([984,y],[u,632],[u,v+28])
-    if (code===PAD.A) return wire([1145,y],[1096,v],[u+29,v])
-    if (code===PAD.Y) return wire([1100,y],[1079,v],[u+28,v])
+    if (code===PAD.START) return wire([467,y],[517,382],[u-35,382],[u-11,v])
+    if (code===PAD.LEFT) return wire([462,y],[533,v],[u-22,v])
+    if (code===PAD.RIGHT) return wire([558,y],[u,569],[u,v+21])
+    if (code===PAD.X) return wire([986,y],[u,638],[u,v+22])
+    if (code===PAD.A) return wire([1145,y],[1079,v],[u+23,v])
+    if (code===PAD.Y) return wire([1100,y],[1056,v],[u+23,v])
     if (code===PAD.LB || code===PAD.RB) return wire([u+side*95,y],[u+side*73,v],[u+side*39,v])
   }
   if (device.value==='touch') {
@@ -133,11 +133,12 @@ function lead(action: GuideAction, i: number, x: number, y: number) {
 const hints = computed(() => order.value.map((id,i)=>{
   const [action,title] = actions[id]!
   const left=i<4
-  const x=left?176:1424
+  const pad=device.value==='pad'
+  const x=left?(pad?299:176):(pad?1301:1424)
   const y=left?319+i*110:286+(i-4)*97
   const value=label(action)
   const lines = value.includes(' · ') ? value.split(' · ') : [value]
-  return {action,title,value,lines,x,y,left,accent:accent(i),line:lead(action,i,left?313:1287,y)}
+  return {action,title,value,lines,x,y,left,accent:accent(i),line:lead(action,i,x+(left?1:-1)*(pad?123:137),y)}
 }))
 function navigate(any: number) {
   if (hasMenu(any, 'back')) return emit('back')
@@ -169,7 +170,7 @@ defineExpose({ navigate })
           <circle :cx="h.line.endX" :cy="h.line.endY" r="8" fill="currentColor" stroke-width="4"/>
           <circle :cx="h.line.endX-1" :cy="h.line.endY-2" r="2.8" fill="#fff" stroke="none"/>
         </g>
-        <g :transform="'translate('+h.x+','+h.y+')'">
+        <g :transform="'translate('+h.x+','+h.y+') scale('+(device === 'pad' ? .86 : 1)+')'">
           <path d="M-148 0 -115 -40 H115 L148 0 115 40 H-115Z" fill="#08061c" stroke="#050318" stroke-width="17" />
           <path d="M-148 0 -115 -40 H115 L148 0 115 40 H-115Z" fill="url(#micro)" fill-opacity=".29" stroke="currentColor" stroke-width="8" />
           <path d="M-142 0 -113 -36 H112 L142 0 113 36 H-113Z" fill="none" stroke="white" stroke-width="2.4" />
@@ -195,9 +196,20 @@ defineExpose({ navigate })
         <text x="30" y="9" fill="#fff" font-size="25" text-anchor="middle">ДЛЯ СПЕЦПРИЁМА НУЖНО 50% ЭНЕРГИИ</text>
       </g>
     </svg>
-    <button class="start" @click="emit('proceed')">
-      <span class="confirm" aria-hidden="true">{{ device==='key'?'↵':device==='pad'?(xbox?'A':'×'):'▶' }}</span>
-      {{ mode === 'online' ? 'К лобби' : 'Начать игру' }}
+    <button class="start" :aria-label="mode === 'online' ? 'К лобби' : 'Начать игру'" @click="emit('proceed')">
+      <svg viewBox="0 74 987 170" aria-hidden="true">
+        <image :href="eventArt('guide-start')" width="987" height="329" />
+        <g v-if="device!=='pad' || xbox">
+          <rect x="69" y="135" width="64" height="62" rx="14" fill="#06041a" />
+          <path v-if="device==='key'" d="M124 145V169H79M95 153L79 169L95 185" stroke="white" stroke-width="9" stroke-linejoin="round" fill="none" />
+          <text v-else x="101" y="183" text-anchor="middle" font-size="54" fill="white">{{ device==='pad'?'A':'▶' }}</text>
+        </g>
+        <g v-if="mode==='online'">
+          <rect x="242" y="110" width="536" height="85" fill="#fc0088" />
+          <text x="532" y="178" transform="skewX(-8)" fill="white" font-size="73" text-anchor="middle"
+                paint-order="stroke" stroke="#1b0216" stroke-width="14">К ЛОББИ</text>
+        </g>
+      </svg>
     </button>
   </div>
 </template>
@@ -219,19 +231,11 @@ nav button { font:inherit; font-size:1.14cqw; padding:.65cqw 1.22cqw; text-trans
 nav [aria-pressed=true] { color:#150526; background:linear-gradient(#fffd78,#ffbc00) }
 nav.players [aria-pressed=true] { background:#fe057f; color:white }
 .start {
-  position:absolute; isolation:isolate; display:grid; place-items:center; bottom:1.75cqw; width:26cqw; height:4.7cqw;
-  border:none; background:none; color:white; cursor:pointer; padding:0 0 0 2cqw; text-transform:uppercase;
-  font:italic 1.92cqw 'Russo One',Arial,sans-serif; -webkit-text-stroke:.35cqw #19031c; paint-order:stroke;
-  text-shadow:0 .22cqw #19031c; filter:drop-shadow(0 .31cqw #090219);
+  position:absolute; bottom:1.9cqw; width:25.7cqw; height:4.43cqw;
+  border:none; background:none; cursor:pointer; padding:0; font:inherit;
   transition:transform 140ms ease-out,filter 140ms ease-out
 }
-.start::before,.start::after { content:''; position:absolute; z-index:-1; transform:skewX(-13deg) }
-.start::before { inset:.3cqw -1.6cqw .15cqw; background:linear-gradient(90deg,#09041a 83%,transparent),radial-gradient(#ff0c89 23%,#110828 27%) 0 0/.4cqw .4cqw }
-.start::after { inset:0 -.1cqw 0 1.3cqw; border:.29cqw solid #08051c; border-radius:.9cqw;
-  box-shadow:inset 0 0 0 .22cqw #ff007b,inset 0 0 0 .39cqw white,inset 0 -.74cqw 0 #a4005a;
-  background:linear-gradient(#ff9ac4,#fc0882 42%,#c90062) }
-.confirm { position:absolute; left:-.95cqw; display:grid; place-items:center; height:3.1cqw; width:3.4cqw; font:900 2cqw Arial,sans-serif;
-  text-shadow:none; background:#0d0820; border:.25cqw solid #ff1b95; border-radius:1cqw; box-shadow:0 0 0 .22cqw #090218 }
+.start svg { overflow:hidden }
 @media(hover:hover) and (pointer:fine) {
   nav button:hover { box-shadow:inset 0 0 0 .16cqw white }
   .binding:hover { filter:brightness(1.3) }

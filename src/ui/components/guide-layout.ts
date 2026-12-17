@@ -58,10 +58,11 @@ export function keyboard(extended: boolean) {
 }
 
 export const padPoints: Partial<Record<number, [number, number]>> = {
-  [PAD.LEFT]: [556,464], [PAD.RIGHT]: [666,464], [PAD.UP]: [611,409], [PAD.DOWN]: [611,519],
-  [PAD.LB]: [597,324], [PAD.RB]: [1003,324], [PAD.LT]: [590,276], [PAD.RT]: [1010,276],
-  [PAD.START]: [913,392], [PAD.BACK]: [687,392], [PAD.X]: [940,461], [PAD.Y]: [1000,401],
-  [PAD.B]: [1060,461], [PAD.A]: [1000,521], [PAD.LS]: [715,568], [PAD.RS]: [885,568],
+  // Button centres on the Figma controller, in the 1600 × 900 guide coordinates.
+  [PAD.LEFT]: [571,468], [PAD.RIGHT]: [638,468], [PAD.UP]: [606,435], [PAD.DOWN]: [606,501],
+  [PAD.LB]: [617,345], [PAD.RB]: [985,345], [PAD.LT]: [623,309], [PAD.RT]: [976,309],
+  [PAD.START]: [940,411], [PAD.BACK]: [659,411], [PAD.X]: [950,468], [PAD.Y]: [992,427],
+  [PAD.B]: [1034,468], [PAD.A]: [992,507], [PAD.LS]: [703,548], [PAD.RS]: [897,548],
 }
 const symbols: Record<string,string> = { X: '□', Y: '△', B: '○', A: '×', RB: 'R1', LB: 'L1', RT: 'R2', LT: 'L2' }
 export function padLabel(code: number, xbox: boolean) {
