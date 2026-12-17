@@ -157,13 +157,15 @@ function updateSide(slot: PlayerSlot, f: HudFighter): void {
     if (r.hpTrail) r.hpTrail.style.transform = healthOffset(hp)
   }
   const en = Math.floor((f.energy / f.energyMax) * 200) / 200
-  if (r.energy && (en !== c.energy || f.wins !== c.wins)) {
+  if (r.energy && en !== c.energy) {
     c.energy = en
-    r.energy.style.setProperty('--power', en * 100 + '%')
-    r.energy.style.setProperty('--special', Math.min(1, f.energy / f.specialCost) * 100 + '%')
+    r.energy.style.setProperty('--power', String(en))
+    r.energy.style.setProperty('--threshold', (f.specialCost / f.energyMax) * 100 + '%')
     const charged = f.energy >= f.specialCost
     r.energy.classList.toggle('charged', charged)
-    r.energy.setAttribute('aria-valuenow', String(Math.round(en * 100)))
+    const percent = Math.floor(f.energy / f.energyMax * 100)
+    r.energy.setAttribute('aria-valuenow', String(percent))
+    r.energy.setAttribute('aria-valuetext', percent + '% · ' + (charged ? 'Спецприём готов' : 'Недостаточно энергии для спецприёма'))
   }
   if (f.mood !== c.mood) {
     c.mood = f.mood
@@ -310,14 +312,10 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
         role="meter" :aria-label="'Энергия · ' + labels[slot]" aria-valuemin="0" aria-valuemax="100">
         <img class="track" :src="eventArt('fatal' + (slot + 1))" alt="" />
         <span class="meter-name" aria-hidden="true">ЭНЕРГИЯ</span>
-        <div class="segments">
-          <img v-for="i in 5" :key="i" :src="eventArt('slug' + (slot + 1))" alt="" />
-        </div>
-        <div class="charge">
-          <img class="casing" :src="eventArt('charge' + (slot + 1))" alt="" />
-          <span class="cells"><i /><i /><i /></span>
+        <span class="power" aria-hidden="true"></span>
+        <span class="ready-icon">
           <img class="fist" :src="eventArt('fist' + (slot + 1))" alt="" />
-        </div>
+        </span>
       </div>
       <div :ref="(el) => (sides[slot].combo = el as HTMLElement | null)" class="combo">
         <div class="combo-hits"><span class="combo-word">COMBO x</span><PixelNumber :value="comboNums[slot]?.hits ?? 0" /></div>
@@ -401,7 +399,7 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
 .p2 .panel-art,
 .p2 .meter,
 .p2 .tag,
-.p2 .track, .p2 .segments img, .p2 .fist {
+.p2 .track, .p2 .fist {
   transform: scaleX(-1);
 }
 .portrait-frame {
@@ -521,8 +519,8 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
   bottom:-1.1cqw;
   width:40cqw;
   height:9.8cqw;
-  --power:0%;
-  --special:0%;
+  --power:0;
+  --threshold:50%;
   --offset:1.2cqw;
 }
 .p1 .meter { left:var(--offset) }
@@ -539,30 +537,50 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
   clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);
 }
 .p2 .meter-name { left:2%; width:26%; transform:scaleX(-1) }
-.segments, .cells {
+.power {
   position:absolute;
-  display:flex;
-  left:7.45%;
+  left:7.25%;
   width:58%;
-  top:44.5%;
-  height:25%;
-  clip-path:inset(0 calc(100% - var(--power)) 0 0);
+  top:50%;
+  height:14%;
+  transform:skewX(25deg);
 }
-.segments img { width:22.3%; flex:none; margin-right:-2.875%; height:100% }
-.p2 .segments img { height:76%; margin-top:1%; width:20.9%; margin-right:-1.15% }
-.charge { position:absolute; left:73%; top:34%; width:25%; height:46% }
-.casing { position:absolute; width:160%; height:160%; left:-30%; top:-30% }
-.p2 .casing { width:194%; height:174%; left:-47%; top:-37% }
-.cells {
-  top:35%; height:30%; left:39%; width:46%; gap:6%;
-  clip-path:inset(0 calc(100% - var(--special)) 0 0);
+.power::before, .power::after {
+  content:"";
+  position:absolute;
 }
-.cells i { flex:1; transform:skewX(-13deg); background:linear-gradient(white,var(--accent) 42%,var(--edge)) }
-.fist { position:absolute; width:33%; height:78%; object-fit:contain; left:6%; top:12%; opacity:.78 }
-.p2 .fist { width:42%; left:2% }
-.charged .fist { opacity:1 }
+.power::before {
+  inset:0;
+  background:linear-gradient(white,var(--shine) 14%,var(--accent) 44%,var(--base) 78%,var(--edge));
+  transform:scaleX(var(--power));
+  transform-origin:left;
+}
+.power::after {
+  left:var(--threshold);
+  top:-20%;
+  height:140%;
+  width:1%;
+  transform:translateX(-50%);
+  background:#fff;
+  box-shadow:0 0 0 .14cqw #080419;
+}
+.ready-icon {
+  position:absolute;
+  left:73%;
+  top:33%;
+  width:12%;
+  height:48%;
+  display:grid;
+  place-items:center;
+  filter:grayscale(1) brightness(.66) drop-shadow(0 .18cqw .1cqw #050215);
+}
+.fist { width:90%; height:100%; object-fit:contain }
+.p2 .fist { width:100% }
+.charged .ready-icon {
+  filter:drop-shadow(0 0 .15cqw white) drop-shadow(0 0 .55cqw var(--accent));
+}
 @media (prefers-reduced-motion:no-preference) {
-  .charged .fist { animation:glow .55s ease-in-out infinite alternate }
+  .charged .ready-icon { animation:glow .55s ease-in-out infinite alternate }
 }
 @media (pointer:coarse) {
   .meter-name { font-size:1.07cqw }
@@ -747,7 +765,7 @@ const pips = Array.from({ length: props.bridge.snapshot.roundsToWin }, (_, i) =>
 }
 @keyframes glow {
   to {
-    filter: brightness(1.3);
+    transform:scale(1.13);
   }
 }
 @keyframes blink {

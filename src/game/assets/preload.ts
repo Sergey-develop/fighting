@@ -12,9 +12,9 @@ const sprites = [
   'slot-frame', 'slot-frame-active',
   ...Array.from({ length: 10 }, (_, n) => 'digits/' + n),
 ].map(name => base + name + '.webp')
-const eventSprites = `active brand charge1 charge2 choose-arena chosen1 chosen2 count darktext lighttext divider fatal1 fatal2
+const eventSprites = `active brand choose-arena chosen1 chosen2 count darktext lighttext divider fatal1 fatal2
   fatality1 fatality2 fight fist1 fist2 lose normal pad1 pad2 pause pick player1 player2 result1 result2
-  slug1 slug2 victory win1 win2 board leaders guide-start guide-pad guide-flash guide-fatality`.split(/\s+/).map(eventArt)
+  victory win1 win2 board leaders guide-start guide-pad guide-flash guide-fatality`.split(/\s+/).map(eventArt)
 
 // Limit concurrent image decodes, especially on phones. Progress measures completed work.
 async function pool<T>(items: readonly T[], limit: number, run: (item: T) => Promise<void>) {
