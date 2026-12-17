@@ -1,0 +1,62 @@
+name: Check Event Fighter on REG.RU
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/check-site.yml
+permissions: {}
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [event-fighter.online, www.event-fighter.online]
+    env:
+      SITE: https://${{ matrix.host }}
+    steps:
+      - name: Verify HTTPS and game page on ${{ matrix.host }}
+        run: |
+          curl -fsS --retry 2 --max-time 15 "$SITE/" -o index.html
+          grep -q '<title>Event Fighter</title>' index.html
+      - name: Verify game assets on ${{ matrix.host }}
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const html = fs.readFileSync('index.html', 'utf8')
+          const paths = [...html.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g)].map(m => m[1])
+          for (const ext of ['js', 'css', 'webp']) assert(paths.some(path => path.endsWith('.' + ext)))
+          for (const path of paths) {
+            const url = new URL(path, process.env.SITE)
+            assert.equal(url.origin, process.env.SITE)
+            const response = await fetch(url, {redirect:'error', signal: AbortSignal.timeout(15000)})
+            assert.equal(response.status, 200)
+            assert.match(response.headers.get('content-type'), /javascript|text\/css|image\/webp/)
+            const data = await response.arrayBuffer()
+            assert(data.byteLength > 0)
+            if (path.endsWith('.js')) {
+              const js = Buffer.from(data).toString()
+              assert(js.includes('scores.event-fighter.online/api/scores.php'))
+              const arena = js.match(/Арена(?:%20| )Босса-[\w-]+\.webp/u)
+              if (arena) {
+                const resource = await fetch(new URL(arena[0], url), {signal: AbortSignal.timeout(15000)})
+                assert.equal(resource.status, 200)
+                assert.match(resource.headers.get('content-type'), /image\/webp/)
+              }
+            }
+          }
+          JS
+      - name: Verify rankings for ${{ matrix.host }}
+        if: always()
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const response = await fetch('https://scores.event-fighter.online/api/scores.php', {
+            headers: {Origin: process.env.SITE}, signal: AbortSignal.timeout(15000)
+          })
+          assert.equal(response.status, 200)
+          assert.equal(response.headers.get('access-control-allow-origin'), process.env.SITE)
+          assert(Array.isArray(await response.json()))
+          JS
